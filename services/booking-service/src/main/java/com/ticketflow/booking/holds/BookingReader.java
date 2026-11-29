@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 /**
  * Loads bookings with their seats. The one place that turns booking rows into a {@link BookingResponse}.
  *
- * <p>The status is the one a customer must see: a HELD booking whose deadline has passed is shown as EXPIRED even if
+ * <p>The status is the one a customer must see: a HELD or PAYMENT_PENDING booking whose deadline has passed is shown as EXPIRED even if
  * the sweeper has not got to it yet, the same rule as lazy expiry for the seats (ADR-0012). Without this a customer
  * could read "HELD" for a booking whose seats anybody can already take.
  */
@@ -26,7 +26,7 @@ class BookingReader {
 
     private static final String SELECT =
             "SELECT booking_id, event_id, "
-                    + "CASE WHEN status = 'HELD' AND expires_at <= clock_timestamp() THEN 'EXPIRED' ELSE status END, "
+                    + "CASE WHEN status IN ('HELD', 'PAYMENT_PENDING') AND expires_at <= clock_timestamp() THEN 'EXPIRED' ELSE status END, "
                     + "currency, total_minor, expires_at, clock_timestamp() FROM bookings ";
     private static final String ONE = SELECT + "WHERE booking_id = ?";
     private static final String ONE_OF_USER = SELECT + "WHERE booking_id = ? AND user_id = ?";

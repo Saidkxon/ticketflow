@@ -7,12 +7,13 @@ info:
     This file is the source of truth: a change to behavior starts with a change here (ADR-0009, part E).
 
     Scope today: seat availability of an event, holding seats, reading and listing the signed-in customer's
-    bookings, and releasing a hold. Payment, confirmation and cancelling a confirmed booking are added by later pull
-    requests; additive changes do not create a new major version (ADR-0009, part A).
+    bookings, releasing a hold, and starting the payment of a hold. The result of the payment, the confirmation and
+    cancelling a confirmed booking are added by later pull requests; additive changes do not create a new major version (ADR-0009, part A).
 
     **Error codes used by this API today:** `EVENT_NOT_ON_SALE`, `INVALID_REQUEST`, `UNAUTHENTICATED`,
     `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`, `REQUEST_IN_PROGRESS`, `SEATS_UNAVAILABLE`,
-    `SEATS_BUSY`, `ACTIVE_HOLD_EXISTS`, `NOT_FOUND`, `BOOKING_NOT_ACTIVE`, `RATE_LIMITED`, `INTERNAL_ERROR`, `UPSTREAM_UNAVAILABLE`.
+    `SEATS_BUSY`, `ACTIVE_HOLD_EXISTS`, `NOT_FOUND`, `BOOKING_NOT_ACTIVE`, `PAYMENT_IN_PROGRESS`, `PAYMENT_ATTEMPTS_EXHAUSTED`,
+    `BOOKING_ALREADY_CONFIRMED`, `PAYMENT_UNAVAILABLE`, `RATE_LIMITED`, `INTERNAL_ERROR`, `UPSTREAM_UNAVAILABLE`.
 servers:
   - url: /api/v1
     description: Same origin as the web app (ADR-0013, rule G10)
@@ -339,6 +340,94 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
 
+  /bookings/{bookingId}/pay:
+    post:
+      tags: [bookings]
+      operationId: startPayment
+      summary: Start the payment of a hold
+      description: |
+        The booking becomes PAYMENT_PENDING and Booking asks the Payment service to charge for it. The answer is
+        **202**: the payment is not decided yet. Its result arrives later and changes the booking, so read the booking
+        again (`GET /bookings/{bookingId}`) to see how it ends.
+
+        Paying makes the hold last **at least two minutes** from this moment (ADR-0006, rule R6), for the booking and
+        for its seats, so a payment that is running is not cut off by the end of the hold. A hold that has more time
+        left keeps it: paying never shortens a hold. If the booking does not end up confirmed, the seats are released
+        when that deadline passes.
+
+        A booking may start a payment up to 3 times. While one payment is running, a second request is refused
+        (409 `PAYMENT_IN_PROGRESS`), so a double click charges once. If the Payment service cannot be reached the answer
+        is 503 `PAYMENT_UNAVAILABLE`; nothing is charged and the seats are released when the deadline passes.
+
+        `testCard` is for the simulated payment provider (see `payment.internal.openapi.yaml`): the number decides how
+        the payment ends. No real card number is ever accepted, stored or logged; only the scenario and the last four
+        digits are kept. Without a test card the payment is declined (`no_payment_method`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayRequest'
+      responses:
+        '202':
+          description: The payment was started; the booking is now PAYMENT_PENDING
+          headers:
+            Cache-Control:
+              description: no-store, the answer is personal
+              schema:
+                type: string
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          description: '`bookingId` is not a UUID, or `testCard` is not 12 to 19 digits. Code INVALID_REQUEST.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: No valid access token. Code UNAUTHENTICATED.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: No such booking, or it is not the caller's. Code NOT_FOUND.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: |
+            `BOOKING_NOT_ACTIVE`: the hold has ended or the booking was released. `PAYMENT_IN_PROGRESS`: a payment for
+            this booking is already running. `PAYMENT_ATTEMPTS_EXHAUSTED`: all 3 attempts are used.
+            `BOOKING_ALREADY_CONFIRMED`: it is paid already. `SEATS_BUSY`: the seats were being changed by other
+            requests for longer than the server waits; try again in a moment.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: |
+            `PAYMENT_UNAVAILABLE`: the Payment service could not be reached or did not take the payment. Nothing was
+            charged; the seats are released when the deadline passes. (A 503 `UPSTREAM_UNAVAILABLE` from the gateway has
+            the usual meaning.)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -373,6 +462,18 @@ components:
         format: uuid
 
   schemas:
+    PayRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        testCard:
+          type: string
+          pattern: '^[0-9]{12,19}$'
+          description: |
+            A test card number for the simulated provider; it decides how the payment ends. `4242424242424242`
+            succeeds, `4000000000000002` is declined, `4000000000000259` times out and then turns out to have succeeded,
+            `4000000000000077` succeeds and is reported twice, any other number is declined.
+          examples: ['4242424242424242']
     SeatAvailability:
       type: object
       required: [eventId, unavailableSeatIds]
@@ -418,9 +519,10 @@ components:
           description: |
             HELD while the hold lasts. EXPIRED once the hold deadline has passed (shown as soon as the deadline is
             past, even before Booking has released the seats; a repeated request with the same Idempotency-Key
-            returns the booking as it is then). CANCELLED after the customer released the hold. PAYMENT_PENDING (the
-            customer started to pay) and CONFIRMED (the payment succeeded and the seats are sold) are part of the
-            model from now on (ADR-0006) but no request moves a booking there yet: that comes in the next pull requests.
+            returns the booking as it is then). CANCELLED after the customer released the hold. PAYMENT_PENDING after
+            the customer started to pay (`POST /bookings/{bookingId}/pay`); it has a deadline too, and shows as EXPIRED
+            once that has passed. CONFIRMED (the payment succeeded and the seats are sold) is part of the model
+            (ADR-0006) but no request moves a booking there yet: that comes in the next pull request.
           enum: [HELD, PAYMENT_PENDING, CONFIRMED, EXPIRED, CANCELLED]
         currency:
           type: string

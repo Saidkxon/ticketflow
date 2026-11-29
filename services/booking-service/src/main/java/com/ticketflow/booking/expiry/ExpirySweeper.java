@@ -44,10 +44,10 @@ public class ExpirySweeper {
 
     private static final Logger log = LoggerFactory.getLogger(ExpirySweeper.class);
 
-    /** The oldest expired HELD booking that nobody else is working on. */
+    /** The oldest expired HELD or PAYMENT_PENDING booking that nobody else is working on. */
     private static final String CLAIM =
             "SELECT booking_id, event_id, user_id, expires_at, clock_timestamp() FROM bookings "
-                    + "WHERE status = 'HELD' AND expires_at <= now() ORDER BY expires_at, booking_id LIMIT 1 "
+                    + "WHERE status IN ('HELD', 'PAYMENT_PENDING') AND expires_at <= now() ORDER BY expires_at, booking_id LIMIT 1 "
                     + "FOR UPDATE SKIP LOCKED";
     /** Locks the booking's seats in seat-ID order, like a hold request does. A seat taken by someone else is not listed. */
     private static final String LOCK_SEATS =

@@ -116,10 +116,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bookings/{bookingId}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the payment of a hold
+         * @description The booking becomes PAYMENT_PENDING and Booking asks the Payment service to charge for it. The answer is
+         *     **202**: the payment is not decided yet. Its result arrives later and changes the booking, so read the booking
+         *     again (`GET /bookings/{bookingId}`) to see how it ends.
+         *
+         *     Paying makes the hold last **at least two minutes** from this moment (ADR-0006, rule R6), for the booking and
+         *     for its seats, so a payment that is running is not cut off by the end of the hold. A hold that has more time
+         *     left keeps it: paying never shortens a hold. If the booking does not end up confirmed, the seats are released
+         *     when that deadline passes.
+         *
+         *     A booking may start a payment up to 3 times. While one payment is running, a second request is refused
+         *     (409 `PAYMENT_IN_PROGRESS`), so a double click charges once. If the Payment service cannot be reached the answer
+         *     is 503 `PAYMENT_UNAVAILABLE`; nothing is charged and the seats are released when the deadline passes.
+         *
+         *     `testCard` is for the simulated payment provider (see `payment.internal.openapi.yaml`): the number decides how
+         *     the payment ends. No real card number is ever accepted, stored or logged; only the scenario and the last four
+         *     digits are kept. Without a test card the payment is declined (`no_payment_method`).
+         */
+        post: operations["startPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PayRequest: {
+            /**
+             * @description A test card number for the simulated provider; it decides how the payment ends. `4242424242424242`
+             *     succeeds, `4000000000000002` is declined, `4000000000000259` times out and then turns out to have succeeded,
+             *     `4000000000000077` succeeds and is reported twice, any other number is declined.
+             * @example 4242424242424242
+             */
+            testCard?: string;
+        };
         SeatAvailability: {
             /** Format: uuid */
             eventId: string;
@@ -140,9 +184,10 @@ export interface components {
             /**
              * @description HELD while the hold lasts. EXPIRED once the hold deadline has passed (shown as soon as the deadline is
              *     past, even before Booking has released the seats; a repeated request with the same Idempotency-Key
-             *     returns the booking as it is then). CANCELLED after the customer released the hold. PAYMENT_PENDING (the
-             *     customer started to pay) and CONFIRMED (the payment succeeded and the seats are sold) are part of the
-             *     model from now on (ADR-0006) but no request moves a booking there yet: that comes in the next pull requests.
+             *     returns the booking as it is then). CANCELLED after the customer released the hold. PAYMENT_PENDING after
+             *     the customer started to pay (`POST /bookings/{bookingId}/pay`); it has a deadline too, and shows as EXPIRED
+             *     once that has passed. CONFIRMED (the payment succeeded and the seats are sold) is part of the model
+             *     (ADR-0006) but no request moves a booking there yet: that comes in the next pull request.
              * @enum {string}
              */
             status: "HELD" | "PAYMENT_PENDING" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -566,6 +611,91 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["Unavailable"];
+        };
+    };
+    startPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PayRequest"];
+            };
+        };
+        responses: {
+            /** @description The payment was started; the booking is now PAYMENT_PENDING */
+            202: {
+                headers: {
+                    /** @description no-store, the answer is personal */
+                    "Cache-Control"?: string;
+                    "X-Correlation-ID": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"];
+                };
+            };
+            /** @description `bookingId` is not a UUID, or `testCard` is not 12 to 19 digits. Code INVALID_REQUEST. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid access token. Code UNAUTHENTICATED. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such booking, or it is not the caller's. Code NOT_FOUND. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description `BOOKING_NOT_ACTIVE`: the hold has ended or the booking was released. `PAYMENT_IN_PROGRESS`: a payment for
+             *     this booking is already running. `PAYMENT_ATTEMPTS_EXHAUSTED`: all 3 attempts are used.
+             *     `BOOKING_ALREADY_CONFIRMED`: it is paid already. `SEATS_BUSY`: the seats were being changed by other
+             *     requests for longer than the server waits; try again in a moment.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            /**
+             * @description `PAYMENT_UNAVAILABLE`: the Payment service could not be reached or did not take the payment. Nothing was
+             *     charged; the seats are released when the deadline passes. (A 503 `UPSTREAM_UNAVAILABLE` from the gateway has
+             *     the usual meaning.)
+             */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }

@@ -40,7 +40,7 @@ This is the local setup. Which component serves the app in production is decided
 
 ## Service tokens (Booking to Payment)
 
-When one service calls another, it first asks Identity for a short-lived token with its own secret (ADR-0004, Part D). Booking's secret is `BOOKING_SERVICE_CLIENT_SECRET` in `deploy/.env`; the first-time command above fills it with a random value. If your `deploy/.env` is older than this setting, add it once (compose refuses to start without it):
+When one service calls another, it first asks Identity for a short-lived token with its own secret (ADR-0004, Part D). Booking's secret is `BOOKING_SERVICE_CLIENT_SECRET` in `deploy/.env`; the first-time command above fills it with a random value. Booking uses it to start payments (PR 22): if it is missing or wrong, a customer who pays gets "payment unavailable" and the hold runs out. If your `deploy/.env` is older than this setting, add it once (compose refuses to start without it):
 
     echo "BOOKING_SERVICE_CLIENT_SECRET=$(openssl rand -hex 32)" >> deploy/.env
 

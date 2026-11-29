@@ -125,6 +125,27 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Not found", "The booking was not found.");
     }
 
+    /** Payment (or the token for it) could not be reached. The hold runs out by itself; nothing else changed. */
+    public static ApiException paymentUnavailable() {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_UNAVAILABLE", "Payment is unavailable",
+                "The payment could not be started. Your seats stay held until the time shown, then they are released.");
+    }
+
+    public static ApiException paymentInProgress() {
+        return new ApiException(HttpStatus.CONFLICT, "PAYMENT_IN_PROGRESS", "Payment in progress",
+                "A payment for this booking is already running. Read the booking again to see how it ends.");
+    }
+
+    public static ApiException paymentAttemptsExhausted() {
+        return new ApiException(HttpStatus.CONFLICT, "PAYMENT_ATTEMPTS_EXHAUSTED", "No payment attempts left",
+                "This booking has used all its payment attempts.");
+    }
+
+    public static ApiException bookingAlreadyConfirmed() {
+        return new ApiException(HttpStatus.CONFLICT, "BOOKING_ALREADY_CONFIRMED", "Booking is already confirmed",
+                "This booking is already paid and confirmed.");
+    }
+
     /** Only a hold that is still running can be released; an expired one has already lost its seats. */
     public static ApiException bookingNotActive() {
         return new ApiException(HttpStatus.CONFLICT, "BOOKING_NOT_ACTIVE", "Booking is not active",

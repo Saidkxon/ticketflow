@@ -263,6 +263,26 @@ else
   contains "release: the booking is CANCELLED" '"status":"CANCELLED"' "$released"
   check "release: repeating it is fine" 200 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/$booking_id/release")")"
   check "holds: a released seat can be held by another user" 201 "$(status_of "$(hold_call "$org" "$(new_uuid)" "$seat1")")"
+  # Starting a payment (PR 22). The customer of the first hold has none now, so hold the seats again, then pay with a
+  # test card. The organizer holds seat1 already, so the customer takes seat2 and seat3.
+  paid="$(hold_call "$access" "$(new_uuid)" "$seat2" "$seat3")"
+  check "pay: a customer holds two seats again" 201 "$(status_of "$paid")"
+  pay_id="$(id_of "$(printf '%s\n' "$paid" | tail -1)")"
+  check "pay: another user cannot pay it" 404 "$(status_of "$(json_call "$org" POST "/api/v1/bookings/$pay_id/pay")")"
+  check "pay: a booking id that is not a UUID" 400 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/not-a-uuid/pay")")"
+  pay_started="$(json_call "$access" POST "/api/v1/bookings/$pay_id/pay" -d '{"testCard":"4242424242424242"}')"
+  check "pay: the customer starts the payment" 202 "$(status_of "$pay_started")"
+  contains "pay: the booking answers with a status" '"status":"' "$pay_started"
+  check "pay: a second payment of the same booking is refused" 409 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/$pay_id/pay")")"
+  # Payment decides in about a second (the test card succeeds). Confirmation is the next pull request, so Booking only
+  # records the result for now and the booking stays PAYMENT_PENDING.
+  charged=""
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    charged="$(docker compose -f "$payment_compose" exec -T postgres psql -U payment -d payment -t -A -c "select status from payments where booking_id = '$pay_id'" 2>&1)"
+    [ "$charged" = SUCCEEDED ] && break
+    sleep 1
+  done
+  check "pay: Payment charged the test card once" SUCCEEDED "$charged"
 fi
 
 first="$(cookie_of "$login")"

@@ -97,6 +97,9 @@ services:
       IDENTITY_URI: http://identity:18082
       # When Catalog announces a published layout, Booking fetches it from here (ADR-0012). Only while an event is set up.
       CATALOG_URI: http://catalog:18081
+      # To start a payment Booking asks Identity for a service token with its secret and calls Payment (ADR-0004, Part D).
+      PAYMENT_URI: http://payment:18084
+      BOOKING_SERVICE_CLIENT_SECRET: ${BOOKING_SERVICE_CLIENT_SECRET:?set BOOKING_SERVICE_CLIENT_SECRET in deploy/.env}
       # The consumer connects to the broker by itself and keeps trying while it is down (ADR-0003).
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: "5672"
@@ -161,7 +164,7 @@ services:
       IDENTITY_BOOTSTRAP_ADMIN_EMAIL: ${IDENTITY_BOOTSTRAP_ADMIN_EMAIL:-}
       IDENTITY_ALLOWED_ORIGINS: ${IDENTITY_ALLOWED_ORIGINS:-http://localhost:${WEB_PORT:-18090}}
       # The secret that Booking uses to ask Identity for service tokens (ADR-0004, Part D). Booking gets the same value
-      # when it starts calling Payment. Without it Booking cannot get a token, so the stack refuses to start.
+      # to call Payment. Without it Booking cannot get a token, so the stack refuses to start.
       BOOKING_SERVICE_CLIENT_SECRET: ${BOOKING_SERVICE_CLIENT_SECRET:?set BOOKING_SERVICE_CLIENT_SECRET in deploy/.env}
     volumes:
       - ./keys:/run/keys:ro
