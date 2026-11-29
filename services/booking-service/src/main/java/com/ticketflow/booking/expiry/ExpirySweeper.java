@@ -49,14 +49,6 @@ public class ExpirySweeper {
             "SELECT booking_id, event_id, user_id, expires_at, clock_timestamp() FROM bookings "
                     + "WHERE status IN ('HELD', 'PAYMENT_PENDING') AND expires_at <= now() ORDER BY expires_at, booking_id LIMIT 1 "
                     + "FOR UPDATE SKIP LOCKED";
-    /** Locks the booking's seats in seat-ID order, like a hold request does. A seat taken by someone else is not listed. */
-    private static final String LOCK_SEATS =
-            "SELECT seat_id FROM event_seats WHERE event_id = ? AND booking_id = ? AND state = 'HELD' "
-                    + "AND held_until <= now() ORDER BY seat_id FOR UPDATE";
-    private static final String RELEASE_SEATS =
-            "UPDATE event_seats SET state = 'AVAILABLE', booking_id = NULL, held_until = NULL "
-                    + "WHERE event_id = ? AND booking_id = ? AND state = 'HELD' AND held_until <= now()";
-    private static final String EXPIRE_BOOKING = "UPDATE bookings SET status = 'EXPIRED' WHERE booking_id = ?";
     private static final String REMOVE_OLD_KEYS =
             "DELETE FROM idempotency_keys WHERE (user_id, idempotency_key) IN ("
                     + "SELECT user_id, idempotency_key FROM idempotency_keys "
@@ -64,14 +56,14 @@ public class ExpirySweeper {
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
-    private final OutboxRepository outbox;
+    private final BookingExpiry expiry;
     private final ExpiryProperties properties;
 
     ExpirySweeper(JdbcTemplate jdbc, PlatformTransactionManager transactions, OutboxRepository outbox,
             ExpiryProperties properties) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
-        this.outbox = outbox;
+        this.expiry = new BookingExpiry(jdbc, outbox);
         this.properties = properties;
     }
 
@@ -112,16 +104,7 @@ public class ExpirySweeper {
         }
         // SET LOCAL ends with this transaction. The number is milliseconds and comes from our own settings.
         jdbc.execute("SET LOCAL lock_timeout = " + properties.lockTimeout().toMillis());
-        jdbc.queryForList(LOCK_SEATS, UUID.class, claimed.eventId(), claimed.bookingId());
-        int released = jdbc.update(RELEASE_SEATS, claimed.eventId(), claimed.bookingId());
-        jdbc.update(EXPIRE_BOOKING, claimed.bookingId());
-
-        UUID messageId = UUID.randomUUID();
-        // The sweeper is not a request, so the event has no correlation ID.
-        outbox.insert(messageId, "Booking", claimed.bookingId(), BookingExpiredMessage.EVENT_TYPE,
-                BookingExpiredMessage.json(messageId, claimed.bookingId(), claimed.eventId(), claimed.userId(),
-                        claimed.now(), claimed.deadline(), null));
-        log.info("booking {} expired; {} seats released", claimed.bookingId(), released);
+        expiry.expire(claimed.bookingId(), claimed.eventId(), claimed.userId(), claimed.deadline(), claimed.now(), true);
         return true;
     }
 
