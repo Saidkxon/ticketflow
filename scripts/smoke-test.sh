@@ -262,7 +262,9 @@ else
   check "release: the customer releases the hold" 200 "$(status_of "$released")"
   contains "release: the booking is CANCELLED" '"status":"CANCELLED"' "$released"
   check "release: repeating it is fine" 200 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/$booking_id/release")")"
-  check "holds: a released seat can be held by another user" 201 "$(status_of "$(hold_call "$org" "$(new_uuid)" "$seat1")")"
+  org_hold="$(hold_call "$org" "$(new_uuid)" "$seat1")"
+  check "holds: a released seat can be held by another user" 201 "$(status_of "$org_hold")"
+  org_booking="$(id_of "$(printf '%s\n' "$org_hold" | tail -1)")"
   # Starting a payment (PR 22). The customer of the first hold has none now, so hold the seats again, then pay with a
   # test card. The organizer holds seat1 already, so the customer takes seat2 and seat3.
   paid="$(hold_call "$access" "$(new_uuid)" "$seat2" "$seat3")"
@@ -274,8 +276,8 @@ else
   check "pay: the customer starts the payment" 202 "$(status_of "$pay_started")"
   contains "pay: the booking answers with a status" '"status":"' "$pay_started"
   check "pay: a second payment of the same booking is refused" 409 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/$pay_id/pay")")"
-  # Payment decides in about a second (the test card succeeds). Confirmation is the next pull request, so Booking only
-  # records the result for now and the booking stays PAYMENT_PENDING.
+  # Payment decides in about a second (the test card succeeds), the result travels through the broker, and Booking
+  # confirms the booking (PR 23): the seats are sold.
   charged=""
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     charged="$(docker compose -f "$payment_compose" exec -T postgres psql -U payment -d payment -t -A -c "select status from payments where booking_id = '$pay_id'" 2>&1)"
@@ -283,6 +285,32 @@ else
     sleep 1
   done
   check "pay: Payment charged the test card once" SUCCEEDED "$charged"
+  confirmed=no
+  for _ in $(seq 1 20); do
+    case "$(curl -s -H "$(bearer "$access")" "$WEB/api/v1/bookings/$pay_id")" in *'"status":"CONFIRMED"'*) confirmed=yes; break ;; esac
+    sleep 1
+  done
+  check "confirmation: the booking becomes CONFIRMED after the payment" yes "$confirmed"
+  check "confirmation: a confirmed booking cannot be paid again" 409 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/$pay_id/pay")")"
+  check "confirmation: a confirmed booking cannot be released" 409 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/$pay_id/release")")"
+  contains "confirmation: the sold seats stay unavailable" "$seat2" "$(curl -s "$WEB/api/v1/events/$event_id/availability")"
+  contains "confirmation: Booking wrote BookingConfirmed" "BookingConfirmed" "$(docker compose -f "$payment_compose" exec -T postgres psql -U booking -d booking -t -A -c "select event_type from outbox_events where aggregate_id = '$pay_id'" 2>&1)"
+  # A declined card gives the seats back to the customer to try again (R3): the organizer's hold of seat1 is used.
+  declined="$(json_call "$org" POST "/api/v1/bookings/$org_booking/pay" -d '{"testCard":"4000000000000002"}')"
+  check "failure: a declined card is accepted for processing" 202 "$(status_of "$declined")"
+  back=no
+  for _ in $(seq 1 20); do
+    case "$(curl -s -H "$(bearer "$org")" "$WEB/api/v1/bookings/$org_booking")" in *'"status":"HELD"'*) back=yes; break ;; esac
+    sleep 1
+  done
+  check "failure: after a declined card the booking is HELD again" yes "$back"
+  check "failure: the customer pays again with a good card" 202 "$(status_of "$(json_call "$org" POST "/api/v1/bookings/$org_booking/pay" -d '{"testCard":"4242424242424242"}')")"
+  org_confirmed=no
+  for _ in $(seq 1 20); do
+    case "$(curl -s -H "$(bearer "$org")" "$WEB/api/v1/bookings/$org_booking")" in *'"status":"CONFIRMED"'*) org_confirmed=yes; break ;; esac
+    sleep 1
+  done
+  check "failure: the second attempt confirms the booking" yes "$org_confirmed"
 fi
 
 first="$(cookie_of "$login")"

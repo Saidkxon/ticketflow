@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketflow.local/contracts/events/booking-expired.v1.schema.json",
   "title": "BookingExpired v1",
-  "description": "Booking tells that a booking was not completed in time: its hold deadline passed and its seats are free again. Routing key: booking.booking-expired. It carries identifiers only, no personal data; a consumer that needs more (for example to notify the customer) looks it up itself. Consumers ignore unknown fields (ADR-0009, part F).",
+  "description": "Booking tells that a booking was not completed: its hold deadline passed, or its last payment attempt failed (ADR-0006, rule R3), and its seats are free again. Routing key: booking.booking-expired. It carries identifiers only, no personal data; a consumer that needs more (for example to notify the customer) looks it up itself. Consumers ignore unknown fields (ADR-0009, part F).",
   "type": "object",
   "required": ["eventId", "eventType", "eventVersion", "occurredAt", "producer", "correlationId", "aggregateId", "data"],
   "properties": {
@@ -39,7 +39,7 @@
         "expiredAt": {
           "type": "string",
           "format": "date-time",
-          "description": "The hold deadline that passed"
+          "description": "When the hold ended: the deadline that passed, or the time of the last failed payment when the attempts ran out before the deadline"
         }
       }
     }

@@ -136,6 +136,9 @@ export interface paths {
          *     left keeps it: paying never shortens a hold. If the booking does not end up confirmed, the seats are released
          *     when that deadline passes.
          *
+         *     When the payment succeeds, the booking becomes CONFIRMED (a few seconds later); when it fails, the booking
+         *     is HELD again and the customer may pay again (up to 3 attempts), or it is EXPIRED if no attempt is left.
+         *
          *     A booking may start a payment up to 3 times. While one payment is running, a second request is refused
          *     (409 `PAYMENT_IN_PROGRESS`), so a double click charges once. If the Payment service cannot be reached the answer
          *     is 503 `PAYMENT_UNAVAILABLE`; nothing is charged and the seats are released when the deadline passes.
@@ -186,8 +189,10 @@ export interface components {
              *     past, even before Booking has released the seats; a repeated request with the same Idempotency-Key
              *     returns the booking as it is then). CANCELLED after the customer released the hold. PAYMENT_PENDING after
              *     the customer started to pay (`POST /bookings/{bookingId}/pay`); it has a deadline too, and shows as EXPIRED
-             *     once that has passed. CONFIRMED (the payment succeeded and the seats are sold) is part of the model
-             *     (ADR-0006) but no request moves a booking there yet: that comes in the next pull request.
+             *     once that has passed. CONFIRMED once the payment succeeded: the seats are sold and stay sold (a booking can
+             *     be confirmed after its deadline if nobody else took the seats in the meantime). A payment that fails
+             *     returns the booking to HELD while the hold is valid and attempts remain; after the last failed attempt, or
+             *     when the deadline has passed, the booking is EXPIRED and its seats are free.
              * @enum {string}
              */
             status: "HELD" | "PAYMENT_PENDING" | "CONFIRMED" | "EXPIRED" | "CANCELLED";

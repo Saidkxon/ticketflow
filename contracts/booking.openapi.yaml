@@ -7,8 +7,8 @@ info:
     This file is the source of truth: a change to behavior starts with a change here (ADR-0009, part E).
 
     Scope today: seat availability of an event, holding seats, reading and listing the signed-in customer's
-    bookings, releasing a hold, and starting the payment of a hold. The result of the payment, the confirmation and
-    cancelling a confirmed booking are added by later pull requests; additive changes do not create a new major version (ADR-0009, part A).
+    bookings, releasing a hold, and starting the payment of a hold; the result of the payment (confirmation) is
+    applied to the booking. Cancelling a confirmed booking is added by a later pull request; additive changes do not create a new major version (ADR-0009, part A).
 
     **Error codes used by this API today:** `EVENT_NOT_ON_SALE`, `INVALID_REQUEST`, `UNAUTHENTICATED`,
     `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`, `REQUEST_IN_PROGRESS`, `SEATS_UNAVAILABLE`,
@@ -355,6 +355,9 @@ paths:
         left keeps it: paying never shortens a hold. If the booking does not end up confirmed, the seats are released
         when that deadline passes.
 
+        When the payment succeeds, the booking becomes CONFIRMED (a few seconds later); when it fails, the booking
+        is HELD again and the customer may pay again (up to 3 attempts), or it is EXPIRED if no attempt is left.
+
         A booking may start a payment up to 3 times. While one payment is running, a second request is refused
         (409 `PAYMENT_IN_PROGRESS`), so a double click charges once. If the Payment service cannot be reached the answer
         is 503 `PAYMENT_UNAVAILABLE`; nothing is charged and the seats are released when the deadline passes.
@@ -521,8 +524,10 @@ components:
             past, even before Booking has released the seats; a repeated request with the same Idempotency-Key
             returns the booking as it is then). CANCELLED after the customer released the hold. PAYMENT_PENDING after
             the customer started to pay (`POST /bookings/{bookingId}/pay`); it has a deadline too, and shows as EXPIRED
-            once that has passed. CONFIRMED (the payment succeeded and the seats are sold) is part of the model
-            (ADR-0006) but no request moves a booking there yet: that comes in the next pull request.
+            once that has passed. CONFIRMED once the payment succeeded: the seats are sold and stay sold (a booking can
+            be confirmed after its deadline if nobody else took the seats in the meantime). A payment that fails
+            returns the booking to HELD while the hold is valid and attempts remain; after the last failed attempt, or
+            when the deadline has passed, the booking is EXPIRED and its seats are free.
           enum: [HELD, PAYMENT_PENDING, CONFIRMED, EXPIRED, CANCELLED]
         currency:
           type: string
