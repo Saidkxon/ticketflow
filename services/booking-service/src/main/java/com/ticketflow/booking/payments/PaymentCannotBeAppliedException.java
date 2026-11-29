@@ -1,9 +1,10 @@
 package com.ticketflow.booking.payments;
 
 /**
- * A payment succeeded but the booking cannot be confirmed (it is no longer waiting for the payment, a seat is gone, or
- * the amount differs). Nothing was changed. The event is retried and then parked in the dead-letter queue, where it
- * waits instead of being lost; the refund for such a payment is built in the next pull request (ADR-0006, R4).
+ * A payment succeeded but Booking cannot do anything sensible with it: the booking is HELD (no payment is running for it)
+ * or the amount differs from the booking's. Neither can happen while the services work as designed. Nothing was changed.
+ * The event is retried and then parked in the dead-letter queue, where it waits for a person (see deploy/README.md)
+ * instead of being lost or being recorded as handled.
  */
 class PaymentCannotBeAppliedException extends RuntimeException {
 

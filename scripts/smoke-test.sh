@@ -262,6 +262,22 @@ else
   check "release: the customer releases the hold" 200 "$(status_of "$released")"
   contains "release: the booking is CANCELLED" '"status":"CANCELLED"' "$released"
   check "release: repeating it is fine" 200 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/$booking_id/release")")"
+  # A payment that succeeds for a booking that has ended (R4, PR 24): nothing is sold and the money goes back. The
+  # released booking is used; its payment is created directly at Payment, like Booking would have done before the release.
+  late_total="$(curl -s -H "$(bearer "$access")" "$WEB/api/v1/bookings/$booking_id" | grep -o '"totalMinor":[0-9]*' | cut -d: -f2)"
+  late_issued="$(ask_identity '["payment.attempt.create","payment.attempt.read"]')"
+  late_token="$(printf '%s' "$late_issued" | grep -o '"accessToken":"[^"]*"' | cut -d'"' -f4)"
+  late_created="$(payment_request /internal/v1/payment-attempts -X POST -H "Authorization: Bearer $late_token" -H 'Content-Type: application/json' -H "Idempotency-Key: $booking_id:1" -d "{\"bookingId\":\"$booking_id\",\"amountMinor\":$late_total,\"currency\":\"UZS\",\"testCard\":\"4242424242424242\"}")"
+  check "refund: Payment takes a payment for a released booking" 202 "$(printf '%s' "$late_created" | tail -1)"
+  refunded=""
+  for _ in $(seq 1 40); do
+    refunded="$(docker compose -f "$payment_compose" exec -T postgres psql -U payment -d payment -t -A -c "select status from payments where booking_id = '$booking_id'" 2>&1)"
+    [ "$refunded" = REFUNDED ] && break
+    sleep 1
+  done
+  check "refund: the money of a payment for a released booking goes back" REFUNDED "$refunded"
+  contains "refund: Booking asked for it" "RefundRequested" "$(docker compose -f "$payment_compose" exec -T postgres psql -U booking -d booking -t -A -c "select event_type from outbox_events where aggregate_id = '$booking_id'" 2>&1)"
+  contains "refund: the released booking stays CANCELLED" '"status":"CANCELLED"' "$(curl -s -H "$(bearer "$access")" "$WEB/api/v1/bookings/$booking_id")"
   org_hold="$(hold_call "$org" "$(new_uuid)" "$seat1")"
   check "holds: a released seat can be held by another user" 201 "$(status_of "$org_hold")"
   org_booking="$(id_of "$(printf '%s\n' "$org_hold" | tail -1)")"
