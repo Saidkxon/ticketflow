@@ -33,8 +33,9 @@ import org.springframework.stereotype.Component;
  * can try again; otherwise it expires and its seats are released. A failure of an attempt that is not the current one, or
  * for a booking that is not waiting for a payment, changes nothing.
  *
- * <p><b>RefundSucceeded</b> is only noted until its step is built (PR 25). An event for a booking this service does not
- * know is noted and ignored: Payment only creates payments that Booking asked for.
+ * <p><b>RefundSucceeded</b> is only noted: Booking has no step after the refund. The booking is already CANCELLED or
+ * EXPIRED and the customer is told by Notification, which reads the same event. An event for a booking this service does
+ * not know is noted and ignored: Payment only creates payments that Booking asked for.
  */
 @Component
 class PaymentSagaHandler implements PaymentEventHandler {
@@ -53,7 +54,8 @@ class PaymentSagaHandler implements PaymentEventHandler {
     private static final String SELL_SEATS =
             "UPDATE event_seats SET state = 'SOLD', held_until = NULL "
                     + "WHERE event_id = ? AND booking_id = ? AND state = 'HELD'";
-    private static final String CONFIRM = "UPDATE bookings SET status = 'CONFIRMED' "
+    /** The payment is remembered on the booking: a later cancellation (R7) needs it to ask for the refund. */
+    private static final String CONFIRM = "UPDATE bookings SET status = 'CONFIRMED', payment_id = ? "
             + "WHERE booking_id = ? AND status = 'PAYMENT_PENDING'";
     private static final String RETURN_TO_HELD = "UPDATE bookings SET status = 'HELD' "
             + "WHERE booking_id = ? AND status = 'PAYMENT_PENDING'";
@@ -86,8 +88,8 @@ class PaymentSagaHandler implements PaymentEventHandler {
         switch (event.kind()) {
             case PAYMENT_SUCCEEDED -> succeeded(event);
             case PAYMENT_FAILED -> failed(event);
-            case REFUND_SUCCEEDED -> log.info("refund {} for booking {} noted; its step is not built yet",
-                    event.paymentId(), event.bookingId());
+            case REFUND_SUCCEEDED -> log.info("refund of payment {} for booking {} is done", event.paymentId(),
+                    event.bookingId());
         }
     }
 
@@ -133,7 +135,7 @@ class PaymentSagaHandler implements PaymentEventHandler {
         }
 
         int sold = jdbc.update(SELL_SEATS, booking.eventId(), event.bookingId());
-        if (sold != held.size() || jdbc.update(CONFIRM, event.bookingId()) != 1) {
+        if (sold != held.size() || jdbc.update(CONFIRM, event.paymentId(), event.bookingId()) != 1) {
             // Cannot happen while the rows are locked; if it does, nothing must be half done.
             throw new IllegalStateException("booking " + event.bookingId() + " changed while it was being confirmed");
         }

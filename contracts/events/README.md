@@ -18,6 +18,7 @@ Every event is one JSON message, described by a JSON Schema file in this folder 
 | LayoutPublished | Catalog | `catalog.layout-published` | [layout-published.v1.schema.json](layout-published.v1.schema.json) | `booking.catalog.layout-published` (Booking), with `.retry` and `.dlq` next to it |
 | BookingExpired | Booking | `booking.booking-expired` | [booking-expired.v1.schema.json](booking-expired.v1.schema.json) | none yet; Notification will own `notification.booking.booking-expired` (Phase 4c) |
 | BookingConfirmed | Booking | `booking.booking-confirmed` | [booking-confirmed.v1.schema.json](booking-confirmed.v1.schema.json) | none yet; Notification will own `notification.booking.booking-confirmed` (PR 26) |
+| BookingCancelled | Booking | `booking.booking-cancelled` | [booking-cancelled.v1.schema.json](booking-cancelled.v1.schema.json) | none yet; Notification will own `notification.booking.booking-cancelled` (PR 26). Sent when a customer cancels a confirmed booking (PR 25), together with `RefundRequested` |
 | PaymentSucceeded | Payment | `payment.payment-succeeded` | [payment-succeeded.v1.schema.json](payment-succeeded.v1.schema.json) | `booking.payment.payment-succeeded` (Booking), with `.retry` and `.dlq` next to it |
 | PaymentFailed | Payment | `payment.payment-failed` | [payment-failed.v1.schema.json](payment-failed.v1.schema.json) | `booking.payment.payment-failed` (Booking), with `.retry` and `.dlq` next to it |
 | RefundRequested | Booking | `booking.refund-requested` | [refund-requested.v1.schema.json](refund-requested.v1.schema.json) | `payment.booking.refund-requested` (Payment), with `.retry` and `.dlq` next to it. Booking sends it for a payment that cannot be confirmed (PR 24) and, from PR 25, when a confirmed booking is cancelled |
@@ -25,4 +26,4 @@ Every event is one JSON message, described by a JSON Schema file in this folder 
 
 A consumer names its queue `<consumer>.<routing key>`, and its retry and dead-letter queues by adding `.retry` and `.dlq`.
 
-Until a consumer's queue exists, a message waits in its producer's outbox (see "No queue yet" above). That is the case for `BookingExpired` and `BookingConfirmed` until Notification is built: the rows stay in Booking's outbox and are published when the queue appears.
+Until a consumer's queue exists, a message waits in its producer's outbox (see "No queue yet" above). That is the case for `BookingExpired`, `BookingConfirmed` and `BookingCancelled` until Notification is built: the rows stay in Booking's outbox and are published when the queue appears.

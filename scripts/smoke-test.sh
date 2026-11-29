@@ -327,6 +327,46 @@ else
     sleep 1
   done
   check "failure: the second attempt confirms the booking" yes "$org_confirmed"
+  # Cancelling a confirmed booking (PR 25, R7): the seats are free, the booking is CANCELLED, and the money goes back once.
+  check "cancel: another user cannot cancel it" 404 "$(status_of "$(json_call "$org" POST "/api/v1/bookings/$pay_id/cancel")")"
+  check "cancel: a booking id that is not a UUID" 400 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/not-a-uuid/cancel")")"
+  cancelled="$(json_call "$access" POST "/api/v1/bookings/$pay_id/cancel")"
+  check "cancel: the customer cancels the confirmed booking" 200 "$(status_of "$cancelled")"
+  contains "cancel: the booking is CANCELLED" '"status":"CANCELLED"' "$cancelled"
+  check "cancel: repeating it is fine" 200 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/$pay_id/cancel")")"
+  case "$(curl -s "$WEB/api/v1/events/$event_id/availability")" in *"$seat2"*) seat_free=no ;; *) seat_free=yes ;; esac
+  check "cancel: the sold seat is available again" yes "$seat_free"
+  cancel_refunded=""
+  for _ in $(seq 1 40); do
+    cancel_refunded="$(docker compose -f "$payment_compose" exec -T postgres psql -U payment -d payment -t -A -c "select status from payments where booking_id = '$pay_id'" 2>&1)"
+    [ "$cancel_refunded" = REFUNDED ] && break
+    sleep 1
+  done
+  check "cancel: the money of the cancelled booking goes back" REFUNDED "$cancel_refunded"
+  cancel_events="$(docker compose -f "$payment_compose" exec -T postgres psql -U booking -d booking -t -A -c "select event_type from outbox_events where aggregate_id = '$pay_id' and event_type in ('BookingCancelled', 'RefundRequested') order by event_type" 2>&1)"
+  check "cancel: one BookingCancelled and one RefundRequested, not more, after cancelling twice" "BookingCancelled
+RefundRequested" "$cancel_events"
+  # The service is killed while the result of a payment is on its way (obligation 9): the event waits in the broker and
+  # the booking is confirmed after the restart. The seats of the cancelled booking are held and paid again.
+  drill="$(hold_call "$access" "$(new_uuid)" "$seat2" "$seat3")"
+  check "restart: the customer holds the freed seats again" 201 "$(status_of "$drill")"
+  drill_id="$(id_of "$(printf '%s\n' "$drill" | tail -1)")"
+  check "restart: the payment is started" 202 "$(status_of "$(json_call "$access" POST "/api/v1/bookings/$drill_id/pay" -d '{"testCard":"4242424242424242"}')")"
+  docker compose -f "$payment_compose" kill booking >/dev/null 2>&1
+  drill_paid=""
+  for _ in $(seq 1 30); do
+    drill_paid="$(docker compose -f "$payment_compose" exec -T postgres psql -U payment -d payment -t -A -c "select status from payments where booking_id = '$drill_id'" 2>&1)"
+    [ "$drill_paid" = SUCCEEDED ] && break
+    sleep 1
+  done
+  check "restart: Payment decided while Booking was down" SUCCEEDED "$drill_paid"
+  docker compose -f "$payment_compose" start booking >/dev/null 2>&1
+  drill_confirmed=no
+  for _ in $(seq 1 60); do
+    case "$(curl -s -H "$(bearer "$access")" "$WEB/api/v1/bookings/$drill_id")" in *'"status":"CONFIRMED"'*) drill_confirmed=yes; break ;; esac
+    sleep 2
+  done
+  check "restart: after the restart the booking is confirmed" yes "$drill_confirmed"
 fi
 
 first="$(cookie_of "$login")"

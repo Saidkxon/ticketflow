@@ -29,8 +29,13 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.QueueInformation;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.listener.AbstractMessageListenerContainer;
+import org.springframework.amqp.core.MessageListenerContainer;
+import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -71,6 +76,18 @@ class PaymentSagaTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private AmqpAdmin admin;
+
+    @Autowired
+    private ProcessedEvents processed;
+
+    @Autowired
+    private PaymentEventHandler handler;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private RabbitListenerEndpointRegistry listeners;
 
     private MockMvc mockMvc;
 
@@ -502,6 +519,114 @@ class PaymentSagaTest extends AbstractPostgresIntegrationTest {
             }
         }
         assertThat(confirmed + expired).isEqualTo(15);
+    }
+
+    // ---- cancel after confirmation (R7) and a crash before the commit (R8)
+
+    @Test
+    void aConfirmedBookingRemembersItsPaymentAndTheCustomerCanCancelItOnce() throws Exception {
+        Scenario s = booking("PAYMENT_PENDING", 1, "2 minutes", 2);
+        PaymentEvent success = succeeded(s);
+        assertThat(processor.process(success)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT payment_id FROM bookings WHERE booking_id = ?", UUID.class,
+                s.bookingId())).isEqualTo(s.paymentId());
+
+        mockMvc.perform(post("/api/v1/bookings/" + s.bookingId() + "/cancel")
+                        .header("Authorization", "Bearer " + tokenFor(s.userId(), "CUSTOMER")))
+                .andExpect(status().isOk());
+
+        assertThat(statusOf(s)).isEqualTo("CANCELLED");
+        assertSeats(s, "AVAILABLE");
+        assertThat(outboxCount(s, "BookingCancelled")).isEqualTo(1);
+        assertThat(outboxCount(s, "RefundRequested")).isEqualTo(1);
+        assertThat(JsonPath.<String>read(outboxPayload(s, "RefundRequested"), "$.data.paymentId"))
+                .isEqualTo(s.paymentId().toString());
+
+        // The same success delivered again (test obligation 8) is recognized and changes nothing.
+        assertThat(processor.process(success)).isFalse();
+        assertThat(statusOf(s)).isEqualTo("CANCELLED");
+        assertSeats(s, "AVAILABLE");
+        assertThat(outboxCount(s, "BookingCancelled")).isEqualTo(1);
+        assertThat(outboxCount(s, "RefundRequested")).isEqualTo(1);
+        // The result of the refund is only noted: the booking stays as it is.
+        assertThat(processor.process(event(PaymentEventKind.REFUND_SUCCEEDED, s, 1, "booking_cancelled"))).isTrue();
+        assertThat(statusOf(s)).isEqualTo("CANCELLED");
+    }
+
+    /** Stands for the service being killed after it did the work of an event and before the database committed. */
+    private static final class SimulatedCrash extends RuntimeException {
+        SimulatedCrash() {
+            super("the service was killed before the commit");
+        }
+    }
+
+    @Test
+    void aCrashAfterTheWorkButBeforeTheCommitLeavesNothingAndTheRedeliveredEventCompletesTheFlow() {
+        Scenario s = booking("PAYMENT_PENDING", 1, "2 minutes", 2);
+        PaymentEvent event = succeeded(s);
+
+        // The same steps as the processor (record the event, apply it), but the process "dies" before the commit.
+        assertThatThrownBy(() -> new TransactionTemplate(transactions).execute(status -> {
+            processed.markProcessed(PaymentEventProcessor.CONSUMER, event.eventId(), event.kind().eventType());
+            handler.handle(event);
+            throw new SimulatedCrash();
+        })).isInstanceOf(SimulatedCrash.class);
+
+        assertThat(statusOf(s)).isEqualTo("PAYMENT_PENDING");
+        assertSeats(s, "HELD");
+        assertThat(recorded(event.eventId())).isZero();
+        assertThat(outboxCount(s, "BookingConfirmed")).isZero();
+
+        // The broker delivers the event again to the restarted service: the flow completes, once.
+        assertThat(processor.process(event)).isTrue();
+        assertThat(statusOf(s)).isEqualTo("CONFIRMED");
+        assertSeats(s, "SOLD");
+        assertThat(recorded(event.eventId())).isEqualTo(1);
+        assertThat(outboxCount(s, "BookingConfirmed")).isEqualTo(1);
+    }
+
+    @Test
+    void anEventThatArrivesWhileTheConsumerIsStoppedWaitsInTheQueueAndIsAppliedAfterTheRestart() {
+        assertThat(eventually(30, () -> {
+            QueueInformation info = admin.getQueueInfo(PaymentEventKind.PAYMENT_SUCCEEDED.queue());
+            return info != null && info.getConsumerCount() >= 1;
+        })).isTrue();
+        List<MessageListenerContainer> mine = new ArrayList<>();
+        for (MessageListenerContainer container : listeners.getListenerContainers()) {
+            if (container instanceof AbstractMessageListenerContainer c
+                    && List.of(c.getQueueNames()).contains(PaymentEventKind.PAYMENT_SUCCEEDED.queue())) {
+                mine.add(container);
+            }
+        }
+        assertThat(mine).isNotEmpty();
+        Scenario s = booking("PAYMENT_PENDING", 1, "2 minutes", 2);
+        UUID eventId = UUID.randomUUID();
+        String body = "{\"eventId\":\"" + eventId + "\",\"eventType\":\"PaymentSucceeded\",\"eventVersion\":1,"
+                + "\"occurredAt\":\"2026-11-29T10:00:00Z\",\"producer\":\"payment-service\",\"correlationId\":null,"
+                + "\"aggregateId\":\"" + s.paymentId() + "\",\"data\":{\"paymentId\":\"" + s.paymentId() + "\","
+                + "\"bookingId\":\"" + s.bookingId() + "\",\"attemptNumber\":1,\"amountMinor\":" + s.total()
+                + ",\"currency\":\"UZS\"}}";
+        MessageProperties properties = new MessageProperties();
+        properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        properties.setMessageId(eventId.toString());
+
+        mine.forEach(MessageListenerContainer::stop);
+        try {
+            rabbit.send("ticketflow.events", PaymentEventKind.PAYMENT_SUCCEEDED.routingKey(),
+                    new Message(body.getBytes(StandardCharsets.UTF_8), properties));
+            // Nobody is listening: the message waits in the queue and the booking has not changed.
+            assertThat(eventually(10, () -> {
+                QueueInformation info = admin.getQueueInfo(PaymentEventKind.PAYMENT_SUCCEEDED.queue());
+                return info != null && info.getMessageCount() >= 1;
+            })).isTrue();
+            assertThat(statusOf(s)).isEqualTo("PAYMENT_PENDING");
+        } finally {
+            mine.forEach(MessageListenerContainer::start);
+        }
+
+        assertThat(eventually(30, () -> "CONFIRMED".equals(statusOf(s)))).isTrue();
+        assertSeats(s, "SOLD");
+        assertThat(outboxCount(s, "BookingConfirmed")).isEqualTo(1);
     }
 
     // ---- through the broker
