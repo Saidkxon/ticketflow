@@ -20,7 +20,7 @@ Every event is one JSON message, described by a JSON Schema file in this folder 
 | BookingConfirmed | Booking | `booking.booking-confirmed` | [booking-confirmed.v1.schema.json](booking-confirmed.v1.schema.json) | none yet; Notification will own `notification.booking.booking-confirmed` (PR 26) |
 | PaymentSucceeded | Payment | `payment.payment-succeeded` | [payment-succeeded.v1.schema.json](payment-succeeded.v1.schema.json) | `booking.payment.payment-succeeded` (Booking), with `.retry` and `.dlq` next to it |
 | PaymentFailed | Payment | `payment.payment-failed` | [payment-failed.v1.schema.json](payment-failed.v1.schema.json) | `booking.payment.payment-failed` (Booking), with `.retry` and `.dlq` next to it |
-| RefundRequested | Booking | `booking.refund-requested` | [refund-requested.v1.schema.json](refund-requested.v1.schema.json) | `payment.booking.refund-requested` (Payment), with `.retry` and `.dlq` next to it. Booking starts to send it in Phase 4c (PR 24 and 25) |
+| RefundRequested | Booking | `booking.refund-requested` | [refund-requested.v1.schema.json](refund-requested.v1.schema.json) | `payment.booking.refund-requested` (Payment), with `.retry` and `.dlq` next to it. Booking sends it for a payment that cannot be confirmed (PR 24) and, from PR 25, when a confirmed booking is cancelled |
 | RefundSucceeded | Payment | `payment.refund-succeeded` | [refund-succeeded.v1.schema.json](refund-succeeded.v1.schema.json) | `booking.payment.refund-succeeded` (Booking), with `.retry` and `.dlq` next to it; Notification will own `notification.payment.refund-succeeded` (PR 26) |
 
 A consumer names its queue `<consumer>.<routing key>`, and its retry and dead-letter queues by adding `.retry` and `.dlq`.

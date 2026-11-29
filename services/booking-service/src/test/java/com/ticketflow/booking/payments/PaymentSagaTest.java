@@ -37,7 +37,8 @@ import org.springframework.web.context.WebApplicationContext;
 
 /**
  * The payment steps of the saga (ADR-0006) against a real PostgreSQL: the confirmation transaction (R1, R2), a failed
- * payment (R3), duplicates, a confirmation that races the sweeper, and a payment that is tried again. Bookings are set up
+ * payment (R3), a payment that is too late or cannot be confirmed and is refunded (R4, R5), duplicates, a confirmation
+ * that races the sweeper, and a payment that is tried again. Bookings are set up
  * with plain SQL, so the tests do not depend on the code that takes holds.
  */
 class PaymentSagaTest extends AbstractPostgresIntegrationTest {
@@ -233,7 +234,7 @@ class PaymentSagaTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    void ifOneSeatWasTakenBySomebodyElseNothingIsSoldAndTheEventIsNotRecorded() {
+    void ifOneSeatWasTakenBySomebodyElseNothingIsSoldTheBookingExpiresAndTheMoneyGoesBack() {
         Scenario s = booking("PAYMENT_PENDING", 1, "-5 seconds", 3);
         // The deadline passed and another customer took one seat (lazy expiry): the seat row now names them.
         UUID other = UUID.randomUUID();
@@ -241,33 +242,90 @@ class PaymentSagaTest extends AbstractPostgresIntegrationTest {
                 + "WHERE event_id = ? AND seat_id = ?", other, s.eventId(), s.seats().get(1));
         PaymentEvent event = succeeded(s);
 
-        assertThatThrownBy(() -> processor.process(event)).isInstanceOf(PaymentCannotBeAppliedException.class)
-                .hasMessageContaining("2 of 3 seats");
+        assertThat(processor.process(event)).isTrue();
 
-        assertThat(statusOf(s)).isEqualTo("PAYMENT_PENDING");
-        assertThat(seatState(s, s.seats().get(0))).isEqualTo("HELD");
-        assertThat(seatState(s, s.seats().get(2))).isEqualTo("HELD");
+        assertThat(statusOf(s)).isEqualTo("EXPIRED");
+        // Nothing was sold. The two seats that were still ours are free again; the seat of the other customer is theirs.
+        assertThat(seatState(s, s.seats().get(0))).isEqualTo("AVAILABLE");
+        assertThat(seatState(s, s.seats().get(2))).isEqualTo("AVAILABLE");
+        assertThat(seatState(s, s.seats().get(1))).isEqualTo("HELD");
         assertThat(jdbc.queryForObject("SELECT booking_id FROM event_seats WHERE event_id = ? AND seat_id = ?",
                 UUID.class, s.eventId(), s.seats().get(1))).isEqualTo(other);
         assertThat(outboxCount(s, "BookingConfirmed")).isZero();
-        // The record of the event was rolled back with the rest, so the redelivered event is handled again.
-        assertThat(recorded(event.eventId())).isZero();
+        assertThat(outboxCount(s, "BookingExpired")).isEqualTo(1);
+        assertThat(outboxCount(s, "RefundRequested")).isEqualTo(1);
+        String refund = outboxPayload(s, "RefundRequested");
+        assertThat(JsonPath.<String>read(refund, "$.data.reason")).isEqualTo("seats_unavailable");
+        assertThat(JsonPath.<String>read(refund, "$.data.paymentId")).isEqualTo(s.paymentId().toString());
+        assertThat(JsonPath.<String>read(refund, "$.data.bookingId")).isEqualTo(s.bookingId().toString());
+        assertThat(recorded(event.eventId())).isEqualTo(1);
     }
 
     @Test
-    void aSuccessForAnExpiredOrCancelledBookingChangesNothingAndIsNotRecorded() {
+    void aLateSuccessForAnExpiredOrCancelledBookingSellsNothingAndRequestsTheRefund() {
         for (String state : List.of("EXPIRED", "CANCELLED")) {
             Scenario s = booking(state, 1, "-1 minute", 2);
             PaymentEvent event = succeeded(s);
 
-            assertThatThrownBy(() -> processor.process(event)).isInstanceOf(PaymentCannotBeAppliedException.class)
-                    .hasMessageContaining(state);
+            assertThat(processor.process(event)).isTrue();
 
             assertThat(statusOf(s)).isEqualTo(state);
             assertSeats(s, "AVAILABLE");
             assertThat(outboxCount(s, "BookingConfirmed")).isZero();
-            assertThat(recorded(event.eventId())).isZero();
+            assertThat(outboxCount(s, "RefundRequested")).isEqualTo(1);
+            // The booking already ended before; nothing else is announced.
+            assertThat(outboxCount(s, "BookingExpired")).isZero();
+            assertThat(JsonPath.<String>read(outboxPayload(s, "RefundRequested"), "$.data.reason"))
+                    .isEqualTo(state.equals("EXPIRED") ? "booking_expired" : "booking_cancelled");
+            assertThat(recorded(event.eventId())).isEqualTo(1);
         }
+    }
+
+    @Test
+    void aTimeoutThatTurnsOutToBeASuccessAfterTheHoldEndedIsRefundedAndTheNewHolderKeepsTheSeats() {
+        // Attempt 1 timed out at Payment (R5: unknown outcome, the booking stays PAYMENT_PENDING). The grace ran out,
+        // the sweeper expired the booking, and another customer took a seat. Then Payment learns that the card was charged.
+        Scenario s = booking("PAYMENT_PENDING", 1, "-1 second", 2);
+        assertThat(sweeper.sweep().expiredBookings()).isGreaterThanOrEqualTo(1);
+        assertThat(statusOf(s)).isEqualTo("EXPIRED");
+        UUID newHolder = UUID.randomUUID();
+        jdbc.update("UPDATE event_seats SET state = 'HELD', booking_id = ?, held_until = now() + interval '10 minutes' "
+                + "WHERE event_id = ? AND seat_id = ?", newHolder, s.eventId(), s.seats().get(0));
+
+        processor.process(succeeded(s));
+
+        assertThat(statusOf(s)).isEqualTo("EXPIRED");
+        assertThat(jdbc.queryForObject("SELECT booking_id FROM event_seats WHERE event_id = ? AND seat_id = ?",
+                UUID.class, s.eventId(), s.seats().get(0))).isEqualTo(newHolder);
+        assertThat(outboxCount(s, "BookingConfirmed")).isZero();
+        assertThat(outboxCount(s, "RefundRequested")).isEqualTo(1);
+        assertThat(JsonPath.<String>read(outboxPayload(s, "RefundRequested"), "$.data.reason"))
+                .isEqualTo("booking_expired");
+    }
+
+    @Test
+    void theSameLateSuccessDeliveredTwiceRequestsTheRefundOnce() {
+        Scenario s = booking("EXPIRED", 1, "-1 minute", 1);
+        PaymentEvent event = succeeded(s);
+
+        assertThat(processor.process(event)).isTrue();
+        assertThat(processor.process(event)).isFalse();
+
+        assertThat(outboxCount(s, "RefundRequested")).isEqualTo(1);
+    }
+
+    @Test
+    void aSuccessWhileNoPaymentIsRunningChangesNothingAndIsNotRecorded() {
+        Scenario s = booking("HELD", 1, "2 minutes", 2);
+        PaymentEvent event = succeeded(s);
+
+        assertThatThrownBy(() -> processor.process(event)).isInstanceOf(PaymentCannotBeAppliedException.class)
+                .hasMessageContaining("HELD");
+
+        assertThat(statusOf(s)).isEqualTo("HELD");
+        assertSeats(s, "HELD");
+        assertThat(outboxCount(s, "RefundRequested")).isZero();
+        assertThat(recorded(event.eventId())).isZero();
     }
 
     @Test
@@ -398,7 +456,7 @@ class PaymentSagaTest extends AbstractPostgresIntegrationTest {
     // ---- confirmation against expiry at the same moment
 
     @Test
-    void aConfirmationAndTheSweeperAtTheSameMomentLeaveAllOrNothingSold() throws Exception {
+    void aConfirmationAndTheSweeperAtTheSameMomentLeaveAllOrNothingSoldAndALateSuccessIsRefunded() throws Exception {
         int confirmed = 0;
         int expired = 0;
         for (int round = 0; round < 15; round++) {
@@ -408,15 +466,10 @@ class PaymentSagaTest extends AbstractPostgresIntegrationTest {
             try {
                 CountDownLatch ready = new CountDownLatch(2);
                 CountDownLatch go = new CountDownLatch(1);
-                Future<Boolean> confirm = pool.submit(() -> {
+                Future<?> confirm = pool.submit(() -> {
                     ready.countDown();
                     go.await();
-                    try {
-                        processor.process(event);
-                        return true;
-                    } catch (PaymentCannotBeAppliedException e) {
-                        return false;
-                    }
+                    return processor.process(event);
                 });
                 Future<?> sweep = pool.submit(() -> {
                     ready.countDown();
@@ -425,14 +478,15 @@ class PaymentSagaTest extends AbstractPostgresIntegrationTest {
                 });
                 ready.await();
                 go.countDown();
-                boolean confirmedNow = confirm.get(30, TimeUnit.SECONDS);
+                confirm.get(30, TimeUnit.SECONDS);
                 sweep.get(30, TimeUnit.SECONDS);
 
-                if (confirmedNow) {
+                // Whoever took the booking row first decided; the other one saw the result. Never a mix.
+                if ("CONFIRMED".equals(statusOf(s))) {
                     confirmed++;
-                    assertThat(statusOf(s)).isEqualTo("CONFIRMED");
                     assertSeats(s, "SOLD");
                     assertThat(outboxCount(s, "BookingExpired")).isZero();
+                    assertThat(outboxCount(s, "RefundRequested")).isZero();
                     assertThat(outboxCount(s, "BookingConfirmed")).isEqualTo(1);
                 } else {
                     expired++;
@@ -440,6 +494,8 @@ class PaymentSagaTest extends AbstractPostgresIntegrationTest {
                     assertSeats(s, "AVAILABLE");
                     assertThat(outboxCount(s, "BookingExpired")).isEqualTo(1);
                     assertThat(outboxCount(s, "BookingConfirmed")).isZero();
+                    // The money of the late payment goes back.
+                    assertThat(outboxCount(s, "RefundRequested")).isEqualTo(1);
                 }
             } finally {
                 pool.shutdownNow();

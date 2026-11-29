@@ -22,8 +22,12 @@ import org.springframework.stereotype.Component;
  * SOLD, the booking CONFIRMED, and {@code BookingConfirmed} is written to the outbox. A hold deadline that has passed
  * does not matter by itself: if nobody took the seats and the sweeper has not expired the booking, the customer who paid
  * gets them. The booking row lock decides between this and the sweeper, so the outcome is all or nothing.
- * A success that cannot be applied (booking expired or cancelled, a seat gone, a different amount) changes nothing and
- * throws, so the event is retried and parked, not lost; the refund for it comes in the next pull request (R4).
+ * <p>A success that cannot be confirmed never keeps the money (R4): if the booking is already EXPIRED or CANCELLED (a late
+ * payment, for example after a timeout whose success only became known after the hold ended), or the booking is still
+ * PAYMENT_PENDING but a seat is gone (R1), nothing is sold and {@code RefundRequested} is written to the outbox; in the
+ * second case the booking also becomes EXPIRED and its remaining seats are released. Payment refunds idempotently.
+ * Two cases that cannot happen when the services work (a success while the booking is HELD, or for another amount than
+ * the booking's) change nothing and throw, so the event is retried and parked for a person to look at, not lost.
  *
  * <p><b>PaymentFailed</b> (R3): while the hold is valid and attempts remain, the booking goes back to HELD so the customer
  * can try again; otherwise it expires and its seats are released. A failure of an attempt that is not the current one, or
@@ -101,6 +105,14 @@ class PaymentSagaHandler implements PaymentEventHandler {
                     event.paymentId());
             return;
         }
+        if ("EXPIRED".equals(booking.status())) {
+            requestRefund(event, booking, RefundRequestedMessage.BOOKING_EXPIRED);
+            return;
+        }
+        if ("CANCELLED".equals(booking.status())) {
+            requestRefund(event, booking, RefundRequestedMessage.BOOKING_CANCELLED);
+            return;
+        }
         if (!"PAYMENT_PENDING".equals(booking.status())) {
             throw new PaymentCannotBeAppliedException("payment " + event.paymentId() + " succeeded for booking "
                     + event.bookingId() + " in state " + booking.status());
@@ -112,8 +124,12 @@ class PaymentSagaHandler implements PaymentEventHandler {
         List<UUID> held = jdbc.queryForList(LOCK_SEATS, UUID.class, booking.eventId(), event.bookingId());
         Integer expected = jdbc.queryForObject(SEAT_COUNT, Integer.class, event.bookingId());
         if (expected == null || expected == 0 || held.size() != expected) {
-            throw new PaymentCannotBeAppliedException("payment " + event.paymentId() + " succeeded for booking "
-                    + event.bookingId() + " but only " + held.size() + " of " + expected + " seats are still held");
+            // R1: the seat rows are the final arbiter. Nothing is sold; the booking ends and the money goes back.
+            log.warn("payment {} succeeded for booking {} but only {} of {} seats are still held; refunding",
+                    event.paymentId(), event.bookingId(), held.size(), expected);
+            expiry.expire(event.bookingId(), booking.eventId(), booking.userId(), booking.now(), booking.now(), false);
+            requestRefund(event, booking, RefundRequestedMessage.SEATS_UNAVAILABLE);
+            return;
         }
 
         int sold = jdbc.update(SELL_SEATS, booking.eventId(), event.bookingId());
@@ -130,6 +146,15 @@ class PaymentSagaHandler implements PaymentEventHandler {
                 BookingConfirmedMessage.json(messageId, event.bookingId(), booking.eventId(), booking.userId(),
                         event.paymentId(), booking.totalMinor(), booking.currency(), booking.now(), seats));
         log.info("booking {} confirmed by payment {}; {} seats sold", event.bookingId(), event.paymentId(), sold);
+    }
+
+    /** Writes {@code RefundRequested} for the payment, in the transaction of the caller. */
+    private void requestRefund(PaymentEvent event, Booking booking, String reason) {
+        UUID messageId = UUID.randomUUID();
+        outbox.insert(messageId, "Booking", event.bookingId(), RefundRequestedMessage.EVENT_TYPE,
+                RefundRequestedMessage.json(messageId, event.bookingId(), event.paymentId(), reason, booking.now()));
+        log.info("payment {} succeeded for booking {} that is {}; a refund is requested ({})", event.paymentId(),
+                event.bookingId(), booking.status(), reason);
     }
 
     // ---- PaymentFailed: back to HELD, or the end
