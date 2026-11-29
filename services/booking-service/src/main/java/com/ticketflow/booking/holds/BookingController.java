@@ -3,12 +3,14 @@ package com.ticketflow.booking.holds;
 import com.ticketflow.booking.security.BearerTokenFilter;
 import com.ticketflow.booking.security.VerifiedToken;
 import com.ticketflow.booking.web.ApiException;
+import com.ticketflow.booking.web.CorrelationIdFilter;
 import com.ticketflow.booking.web.FieldProblem;
 import com.ticketflow.booking.web.InvalidRequestException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.MDC;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Reads and releases the signed-in customer's own bookings (FR-6, ADR-0012). The customer is the user of the verified
+ * Reads, releases and cancels the signed-in customer's own bookings (FR-6, FR-9, ADR-0012). The customer is the user of the verified
  * token. A booking of somebody else is answered exactly like one that does not exist (404), so nobody can find out
  * which booking IDs exist. Every answer is personal and is never stored by a cache.
  */
@@ -30,10 +32,12 @@ class BookingController {
 
     private final BookingReader reader;
     private final ReleaseService releases;
+    private final CancelService cancellations;
 
-    BookingController(BookingReader reader, ReleaseService releases) {
+    BookingController(BookingReader reader, ReleaseService releases, CancelService cancellations) {
         this.reader = reader;
         this.releases = releases;
+        this.cancellations = cancellations;
     }
 
     @GetMapping("/api/v1/bookings")
@@ -59,6 +63,14 @@ class BookingController {
     ResponseEntity<BookingResponse> release(HttpServletRequest request, @PathVariable String bookingId) {
         VerifiedToken token = signedIn(request);
         BookingResponse booking = releases.release(token.userId(), id(bookingId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(booking);
+    }
+
+    @PostMapping("/api/v1/bookings/{bookingId}/cancel")
+    ResponseEntity<BookingResponse> cancel(HttpServletRequest request, @PathVariable String bookingId) {
+        VerifiedToken token = signedIn(request);
+        BookingResponse booking = cancellations.cancel(token.userId(), id(bookingId),
+                MDC.get(CorrelationIdFilter.MDC_KEY));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(booking);
     }
 

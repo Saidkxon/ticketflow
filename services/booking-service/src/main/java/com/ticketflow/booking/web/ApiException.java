@@ -151,4 +151,10 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.CONFLICT, "BOOKING_NOT_ACTIVE", "Booking is not active",
                 "The hold of this booking has ended, so there is nothing to release.");
     }
+
+    /** Cancel is for a booking that was paid and confirmed; a hold is given up with release instead. */
+    public static ApiException bookingNotConfirmed() {
+        return new ApiException(HttpStatus.CONFLICT, "BOOKING_NOT_CONFIRMED", "Booking is not confirmed",
+                "Only a confirmed booking can be cancelled. A hold that is not paid is released instead.");
+    }
 }

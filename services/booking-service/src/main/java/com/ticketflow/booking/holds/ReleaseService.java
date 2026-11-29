@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li><b>Repeating is safe.</b> Releasing a booking that is already CANCELLED answers the same booking again, so a
  *       retry after a lost answer does no harm.</li>
  *   <li><b>No event.</b> Nobody needs to react to a customer abandoning their own hold: no money has moved. The
- *       {@code BookingCancelled} event of ADR-0006 is for a confirmed booking and comes with the payment slice.</li>
+ *       {@code BookingCancelled} event of ADR-0006 is for a confirmed booking: see {@link CancelService}.</li>
  * </ul>
  */
 @Service

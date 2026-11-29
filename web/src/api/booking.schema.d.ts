@@ -116,6 +116,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bookings/{bookingId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a confirmed booking
+         * @description For a booking that is paid and CONFIRMED (FR-9). In one step the booking becomes CANCELLED, its seats are
+         *     free again, and Booking asks for the money back: the whole amount is refunded (MVP policy). The refund
+         *     itself is done by the Payment service a few seconds later and does not change the booking. Cancelling a
+         *     booking that is already CANCELLED after a confirmation answers 200 with the same booking and asks for nothing
+         *     again, so a retry after a lost answer is safe. A hold that is not paid is given up with `release`, not with this
+         *     call (409 `BOOKING_NOT_CONFIRMED`, also for an EXPIRED or PAYMENT_PENDING booking).
+         */
+        post: operations["cancelBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bookings/{bookingId}/pay": {
         parameters: {
             query?: never;
@@ -604,6 +629,74 @@ export interface operations {
             /**
              * @description `BOOKING_NOT_ACTIVE`: the hold has ended (EXPIRED). `SEATS_BUSY`: the seats were being changed by other
              *     requests for longer than the server waits; try again in a moment.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    cancelBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The booking, now CANCELLED */
+            200: {
+                headers: {
+                    /** @description no-store, the answer is personal */
+                    "Cache-Control"?: string;
+                    "X-Correlation-ID": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"];
+                };
+            };
+            /** @description `bookingId` is not a UUID. Code INVALID_REQUEST. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid access token. Code UNAUTHENTICATED. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such booking, or it is not the caller's. Code NOT_FOUND. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description `BOOKING_NOT_CONFIRMED`: the booking is not paid (HELD, PAYMENT_PENDING, EXPIRED, or released).
+             *     `SEATS_BUSY`: the seats were being changed by other requests for longer than the server waits; try again
+             *     in a moment.
              */
             409: {
                 headers: {

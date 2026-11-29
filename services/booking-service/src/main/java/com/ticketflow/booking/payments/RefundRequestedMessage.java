@@ -14,16 +14,16 @@ import java.util.UUID;
  * <p>The JSON is written by hand because every value is a UUID, a timestamp or one of the fixed reason codes, never
  * text from a caller, so nothing needs escaping.
  */
-final class RefundRequestedMessage {
+public final class RefundRequestedMessage {
 
-    static final String EVENT_TYPE = "RefundRequested";
-    static final int EVENT_VERSION = 1;
-    static final String PRODUCER = "booking-service";
+    public static final String EVENT_TYPE = "RefundRequested";
+    public static final int EVENT_VERSION = 1;
+    public static final String PRODUCER = "booking-service";
 
     /** The reasons of the contract. */
-    static final String BOOKING_EXPIRED = "booking_expired";
-    static final String SEATS_UNAVAILABLE = "seats_unavailable";
-    static final String BOOKING_CANCELLED = "booking_cancelled";
+    public static final String BOOKING_EXPIRED = "booking_expired";
+    public static final String SEATS_UNAVAILABLE = "seats_unavailable";
+    public static final String BOOKING_CANCELLED = "booking_cancelled";
 
     private static final Set<String> REASONS = Set.of(BOOKING_EXPIRED, SEATS_UNAVAILABLE, BOOKING_CANCELLED);
 
@@ -34,7 +34,7 @@ final class RefundRequestedMessage {
      * @param messageId  the outbox row ID, sent as the envelope's {@code eventId}
      * @param occurredAt when Booking decided that the money goes back (database time)
      */
-    static String json(UUID messageId, UUID bookingId, UUID paymentId, String reason, Instant occurredAt) {
+    public static String json(UUID messageId, UUID bookingId, UUID paymentId, String reason, Instant occurredAt) {
         if (!REASONS.contains(reason)) {
             throw new IllegalArgumentException("not a reason of RefundRequested: " + reason);
         }
