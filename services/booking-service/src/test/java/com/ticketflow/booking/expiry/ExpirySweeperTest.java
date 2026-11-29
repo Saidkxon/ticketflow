@@ -43,7 +43,7 @@ class ExpirySweeperTest extends AbstractPostgresIntegrationTest {
     @BeforeEach
     void noOtherExpiredBookings() {
         // Other test classes leave expired holds behind; the sweeper would meet them first and the counts would be off.
-        jdbc.update("UPDATE bookings SET status = 'EXPIRED' WHERE status = 'HELD' AND expires_at <= now()");
+        jdbc.update("UPDATE bookings SET status = 'EXPIRED' WHERE status IN ('HELD', 'PAYMENT_PENDING') AND expires_at <= now()");
     }
 
     // ---- helpers

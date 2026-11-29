@@ -56,8 +56,8 @@ class HoldService {
             "SELECT request_hash, booking_id FROM idempotency_keys WHERE user_id = ? AND idempotency_key = ?";
     private static final String USER_EVENT_LOCK = "SELECT pg_advisory_xact_lock(hashtextextended(?::text, 0))";
     private static final String ACTIVE_HOLD =
-            "SELECT EXISTS (SELECT 1 FROM bookings WHERE event_id = ? AND user_id = ? AND status = 'HELD' "
-                    + "AND expires_at > now())";
+            "SELECT EXISTS (SELECT 1 FROM bookings WHERE event_id = ? AND user_id = ? "
+                    + "AND status IN ('HELD', 'PAYMENT_PENDING') AND expires_at > now())";
     /** Locks the rows in seat-ID order (the lock node of the plan sits above the sort) and says which are taken. */
     private static final String LOCK_SEATS =
             "SELECT s.seat_id, s.price_minor, " + SeatAvailabilityRepository.UNAVAILABLE + " AS unavailable "
