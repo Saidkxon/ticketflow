@@ -63,6 +63,9 @@ class SecurityConfig {
                         // Service tokens (ADR-0004, Part D): the secret in the body is the credential. The gateway does not
                         // route /internal, and every other path under it stays closed by the last rule.
                         .requestMatchers(HttpMethod.POST, "/internal/v1/service-tokens").permitAll()
+                        // The contact of a user for another service (PR 26): the service token in the header is the credential
+                        // and the controller checks it, with its scope, before the database is asked. No other path is open.
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/users/*/contact").permitAll()
                         // Admin only, decided here and again by nothing else: a missing role is a plain 403.
                         // Everything under /users except /me is Admin-only, so a future path is closed by default.
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me").authenticated()

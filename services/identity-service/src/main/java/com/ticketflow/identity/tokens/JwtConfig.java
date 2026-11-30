@@ -27,6 +27,12 @@ class JwtConfig {
         return new AccessTokenVerifier(keys.verificationSource(), properties.issuer(), properties.audience());
     }
 
+    /** Checks the service tokens that other services send to Identity's internal endpoints (ADR-0004, Part D). */
+    @Bean
+    ServiceTokenVerifier serviceTokenVerifier(SigningKeys keys, JwtProperties properties) {
+        return new ServiceTokenVerifier(keys.verificationSource(), properties.issuer());
+    }
+
     /** One clock for the service, so tests can replace it. */
     @Bean
     Clock clock() {

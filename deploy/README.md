@@ -22,7 +22,7 @@ If the port is blocked or already in use (Windows can reserve ports), set POSTGR
 
 ## Run everything in containers
 
-Builds the web app, the gateway, the Catalog service and the Identity service into images and starts them with the database. The first build downloads Maven and npm dependencies and takes a few minutes; later builds reuse the cache.
+Builds the web app, the gateway and the services into images and starts them with the database. The first build downloads Maven and npm dependencies and takes a few minutes; later builds reuse the cache.
 
 Once, before the first start, make the development key that the Identity service uses to sign access tokens. It is saved in `deploy/keys/` (git-ignored) and is for development only:
 
@@ -69,6 +69,20 @@ Booking builds the seats of a newly published event from a message. If Catalog i
 Booking receives the results of Payment (`PaymentSucceeded`, `PaymentFailed`, `RefundSucceeded`), and Payment receives the refund requests of Booking (`RefundRequested`). Each has its own queue. A message that cannot be used, or that failed eight times, is parked in the dead-letter queue next to it: `booking.payment.payment-succeeded.dlq`, `booking.payment.payment-failed.dlq`, `booking.payment.refund-succeeded.dlq` and `payment.booking.refund-requested.dlq`. A parked payment message is serious: a customer may have paid without a ticket, or a refund may be missing. The `failure` header says what went wrong. After the cause is fixed, put the message back like the layout message above: publish the payload to the exchange `ticketflow.events` with the routing key of the event (`payment.payment-succeeded`, `payment.payment-failed`, `payment.refund-succeeded` or `booking.refund-requested`), then purge the dead-letter queue. Putting a message back is safe: an event that was handled already is recognized by its ID and changes nothing.
 
 To see what Booking has built for an event: `select count(*) from event_seats where event_id = '<the event ID>'` in the `booking` database.
+
+## Mail (Notification and the mail catcher)
+
+Notification (PR 26) writes to customers when a booking is confirmed, cancelled or expired, and when a refund is done. It has no API. Locally every mail goes to a mail catcher (Mailpit) that shows it and delivers nothing: open http://localhost:18025 (`MAILPIT_PORT` changes it; bound to this computer only, because it shows every customer's mail). The mails are kept only until the container is recreated.
+
+Notification asks Identity for the address of the customer, with its own service-token secret (like Booking above). If your `deploy/.env` is older than this setting, add it once (compose refuses to start without it):
+
+    echo "NOTIFICATION_SERVICE_CLIENT_SECRET=$(openssl rand -hex 32)" >> deploy/.env
+
+Notification keeps no address and no name: only which event it already sent a mail for, and which customer owns a booking. If the `notification` database is missing (a data volume made before it was added), create it as in `deploy/postgres/init/01-create-databases.sh`, or run `down -v` once to start with empty volumes.
+
+### When a mail event is parked
+
+An event that cannot be turned into a mail (no customer, the customer is unknown to Identity) or failed eight times is parked in `notification.booking.booking-confirmed.dlq`, `notification.booking.booking-cancelled.dlq`, `notification.booking.booking-expired.dlq` or `notification.payment.refund-succeeded.dlq`. The `failure` header says why. After the cause is fixed, publish the payload to the exchange `ticketflow.events` with the routing key of the event, then purge the dead-letter queue (as for the payment events above). An event that was handled already sends no second mail.
 
 ## Signing keys for access tokens
 

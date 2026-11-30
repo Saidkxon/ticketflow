@@ -145,6 +145,56 @@ services:
       retries: 12
       start_period: 30s
 
+  notification:
+    profiles: ["app"]
+    build:
+      context: ..
+      dockerfile: services/notification-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/notification
+      NOTIFICATION_DB_USER: notification
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD in deploy/.env}
+      # To write to a customer Notification asks Identity for the address, with a service token (ADR-0004, Part D).
+      IDENTITY_URI: http://identity:18082
+      NOTIFICATION_SERVICE_CLIENT_SECRET: ${NOTIFICATION_SERVICE_CLIENT_SECRET:?set NOTIFICATION_SERVICE_CLIENT_SECRET in deploy/.env}
+      # Locally every mail goes to the mail catcher below and never leaves this computer.
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      # The consumer connects to the broker by itself and keeps trying while it is down (ADR-0003).
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ticketflow
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in deploy/.env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    # No published ports, and the gateway has no route to it: Notification has no API at all, it only listens (ADR-0013).
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:19085/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # A mail catcher for development: it accepts every mail on port 1025 and shows it, but delivers nothing. Real mail
+  # servers come with the deployment (ADR-0014). Open http://localhost:18025 to read the mails.
+  mailpit:
+    profiles: ["app"]
+    image: axllent/mailpit:v1.32.0
+    restart: unless-stopped
+    ports:
+      # Bound to this computer only, never to the network. The page and its API show every customer's mail.
+      - "127.0.0.1:${MAILPIT_PORT:-18025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
   identity:
     profiles: ["app"]
     build:
@@ -166,6 +216,8 @@ services:
       # The secret that Booking uses to ask Identity for service tokens (ADR-0004, Part D). Booking gets the same value
       # to call Payment. Without it Booking cannot get a token, so the stack refuses to start.
       BOOKING_SERVICE_CLIENT_SECRET: ${BOOKING_SERVICE_CLIENT_SECRET:?set BOOKING_SERVICE_CLIENT_SECRET in deploy/.env}
+      # The same for Notification, which asks Identity for the email address of a customer (ADR-0004, Part D; PR 26).
+      NOTIFICATION_SERVICE_CLIENT_SECRET: ${NOTIFICATION_SERVICE_CLIENT_SECRET:?set NOTIFICATION_SERVICE_CLIENT_SECRET in deploy/.env}
     volumes:
       - ./keys:/run/keys:ro
     depends_on:

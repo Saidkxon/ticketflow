@@ -346,6 +346,19 @@ else
   cancel_events="$(docker compose -f "$payment_compose" exec -T postgres psql -U booking -d booking -t -A -c "select event_type from outbox_events where aggregate_id = '$pay_id' and event_type in ('BookingCancelled', 'RefundRequested') order by event_type" 2>&1)"
   check "cancel: one BookingCancelled and one RefundRequested, not more, after cancelling twice" "BookingCancelled
 RefundRequested" "$cancel_events"
+  # Notification (PR 26): the customer got a mail for the confirmation, the cancellation and the refund. The mail catcher
+  # (Mailpit) keeps them; its API is published on this computer only. Each mail is written once, not once per attempt.
+  mailbox="http://127.0.0.1:${MAILPIT_PORT:-18025}"
+  mails_of() { curl -s -G --data-urlencode "query=to:$email \"$pay_id\"" "$mailbox/api/v1/search" 2>&1; }
+  for _ in $(seq 1 40); do
+    mails="$(mails_of)"
+    case "$mails" in *"your money is on its way back"*) break ;; esac
+    sleep 1
+  done
+  contains "mail: the confirmation reached the customer" "TicketFlow: your booking is confirmed" "$mails"
+  contains "mail: the cancellation reached the customer" "TicketFlow: your booking is cancelled" "$mails"
+  contains "mail: the refund reached the customer" "TicketFlow: your money is on its way back" "$mails"
+  check "mail: exactly three mails for this booking, though it was cancelled twice" 3 "$(printf '%s' "$mails" | grep -o '"messages_count":[0-9]*' | cut -d: -f2)"
   # The service is killed while the result of a payment is on its way (obligation 9): the event waits in the broker and
   # the booking is confirmed after the restart. The seats of the cancelled booking are held and paid again.
   drill="$(hold_call "$access" "$(new_uuid)" "$seat2" "$seat3")"
