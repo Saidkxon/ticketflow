@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findActiveHold, getBooking, holdSeats, releaseHold, startPayment, type Booking } from './booking';
+import {
+  cancelBooking,
+  findActiveHold,
+  getBooking,
+  holdSeats,
+  listMyBookings,
+  releaseHold,
+  startPayment,
+  type Booking,
+} from './booking';
 import { ApiError } from './problem';
 
 const held = (id: string, eventId: string, status: string) => ({ id, eventId, status }) as Booking;
@@ -73,5 +82,25 @@ describe('booking API', () => {
     );
     const error = await startPayment(fetcher, 'b1', '4242424242424242').catch((e: unknown) => e);
     expect((error as ApiError).code).toBe('PAYMENT_IN_PROGRESS');
+  });
+
+  it('reads a page of bookings', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok({ items: [], page: 2, size: 20, totalItems: 41 }));
+    await listMyBookings(fetcher, 2, 20);
+    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/bookings?page=2&size=20');
+  });
+
+  it('cancels a booking with a POST and reports a refusal with its code', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok({ id: 'b/1', status: 'CANCELLED' }));
+    await cancelBooking(fetcher, 'b/1');
+    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/bookings/b%2F1/cancel');
+    expect(fetcher.mock.calls[0][1].method).toBe('POST');
+
+    const body = { type: 'about:blank', title: 't', status: 409, code: 'BOOKING_NOT_CONFIRMED' };
+    fetcher.mockResolvedValue(
+      new Response(JSON.stringify(body), { status: 409, headers: { 'Content-Type': 'application/problem+json' } }),
+    );
+    const error = await cancelBooking(fetcher, 'b1').catch((e: unknown) => e);
+    expect((error as ApiError).code).toBe('BOOKING_NOT_CONFIRMED');
   });
 });

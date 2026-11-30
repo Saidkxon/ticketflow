@@ -17,6 +17,8 @@ export function Confirmed({ booking }: { booking: Booking }) {
       </p>
       <BookingSummary booking={booking} />
       <p>
+        <Link to={`/bookings/${encodeURIComponent(booking.id)}`}>View it in My tickets</Link>
+        {' · '}
         <Link to="/">Back to the events</Link>
       </p>
     </>

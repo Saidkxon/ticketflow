@@ -325,3 +325,21 @@ fieldset {
   font-family: Consolas, Menlo, monospace;
   word-break: break-all;
 }
+
+/* My tickets (PR 29). */
+.booking-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.booking-list li {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+
+.booking-list p {
+  margin: 0.25rem 0;
+}

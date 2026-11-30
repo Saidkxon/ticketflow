@@ -245,6 +245,34 @@ describe('the account page', () => {
   });
 });
 
+describe('My tickets', () => {
+  it('has a link in the header of a signed-in customer only', async () => {
+    const api = fakeApi();
+    api.refresh.mockResolvedValue(token('access-1'));
+    renderApp(api);
+
+    expect(await screen.findByRole('link', { name: 'My tickets' })).toHaveAttribute('href', '/bookings');
+  });
+
+  it('is not shown to a visitor, who is sent to sign in from the list and from a booking', async () => {
+    renderApp(fakeApi());
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'My tickets' })).not.toBeInTheDocument();
+  });
+
+  it('sends a visitor of the list to the sign in page', async () => {
+    renderApp(fakeApi(), '/bookings');
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('sends a visitor of a booking to the sign in page', async () => {
+    renderApp(fakeApi(), '/bookings/booking-1');
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+  });
+});
+
 describe('the checkout page', () => {
   it('sends a visitor to the sign in page', async () => {
     renderApp(fakeApi(), '/bookings/booking-1/checkout');

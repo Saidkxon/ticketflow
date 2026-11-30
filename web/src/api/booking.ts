@@ -48,6 +48,19 @@ export async function getBooking(fetcher: Fetcher, bookingId: string, signal?: A
   return readJson<Booking>(await fetcher(`/api/v1/bookings/${encodeURIComponent(bookingId)}`, { signal }));
 }
 
+/** One page of the customer's bookings, newest first (any status). Pages count from 0; the size is at most 50. */
+export async function listMyBookings(fetcher: Fetcher, page: number, size: number, signal?: AbortSignal): Promise<BookingPage> {
+  return readJson<BookingPage>(await fetcher(`/api/v1/bookings?page=${page}&size=${size}`, { signal }));
+}
+
+/**
+ * Cancels a confirmed booking: its seats are free again and the whole amount is refunded (FR-9). Repeating it after a lost
+ * answer is safe: a booking that was cancelled answers 200 again and asks for no second refund.
+ */
+export async function cancelBooking(fetcher: Fetcher, bookingId: string): Promise<Booking> {
+  return readJson<Booking>(await fetcher(`/api/v1/bookings/${encodeURIComponent(bookingId)}/cancel`, { method: 'POST' }));
+}
+
 /**
  * Starts the payment of a hold (answer 202: the payment is not decided yet; read the booking again to see how it ends).
  * `testCard` is the number of a test card of the simulated provider; no real card number is ever sent from the web app.
