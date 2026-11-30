@@ -359,6 +359,14 @@ RefundRequested" "$cancel_events"
   contains "mail: the cancellation reached the customer" "TicketFlow: your booking is cancelled" "$mails"
   contains "mail: the refund reached the customer" "TicketFlow: your money is on its way back" "$mails"
   check "mail: exactly three mails for this booking, though it was cancelled twice" 3 "$(printf '%s' "$mails" | grep -o '"messages_count":[0-9]*' | cut -d: -f2)"
+  # PR 27: the confirmation has a text and an HTML with the booking reference and the seats (Mailpit serves the two parts).
+  confirmation_id="$(curl -s -G --data-urlencode "query=to:$email \"$pay_id\" subject:\"your booking is confirmed\"" "$mailbox/api/v1/search" 2>&1 | grep -o '"ID":"[^"]*"' | head -n 1 | cut -d'"' -f4)"
+  confirmation_html="$(curl -s "$mailbox/view/$confirmation_id.html" 2>&1)"
+  confirmation_text="$(curl -s "$mailbox/view/$confirmation_id.txt" 2>&1)"
+  contains "mail: the confirmation has an HTML part" "<html" "$confirmation_html"
+  contains "mail: the HTML names the booking reference" "$pay_id" "$confirmation_html"
+  contains "mail: the HTML lists the seats" "<li>Section" "$confirmation_html"
+  contains "mail: the text lists the seats" "Your seats:" "$confirmation_text"
   # The service is killed while the result of a payment is on its way (obligation 9): the event waits in the broker and
   # the booking is confirmed after the restart. The seats of the cancelled booking are held and paid again.
   drill="$(hold_call "$access" "$(new_uuid)" "$seat2" "$seat3")"
