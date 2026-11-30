@@ -3,6 +3,7 @@ package com.ticketflow.notification.events;
 import com.ticketflow.notification.delivery.EventKind;
 import com.ticketflow.notification.delivery.NotificationEvent;
 import com.ticketflow.notification.delivery.NotificationProcessor;
+import com.ticketflow.notification.delivery.SeatLine;
 import com.ticketflow.notification.delivery.UndeliverableException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -98,7 +99,21 @@ public class NotificationListener {
         EventEnvelope.Data data = envelope.data();
         Long amount = kind == EventKind.REFUND_SUCCEEDED ? data.amountMinor() : data.totalMinor();
         processor.process(new NotificationEvent(envelope.eventId(), kind, data.bookingId(), data.userId(), amount,
-                data.currency(), data.reason()));
+                data.currency(), data.reason(), seatsOf(data)));
+    }
+
+    /**
+     * The seats for the mail. A seat that lacks its place is left out rather than failing the mail: the customer
+     * still gets the confirmation and the booking reference, which matter more than a complete list.
+     */
+    private static List<SeatLine> seatsOf(EventEnvelope.Data data) {
+        if (data.seats() == null) {
+            return List.of();
+        }
+        return data.seats().stream()
+                .filter(seat -> seat != null && seat.section() != null && seat.row() != null && seat.number() != null)
+                .map(seat -> new SeatLine(seat.section(), seat.row(), seat.number(), seat.tier(), seat.priceMinor()))
+                .toList();
     }
 
     private EventEnvelope parse(EventKind kind, Message message) {

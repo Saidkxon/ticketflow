@@ -180,4 +180,23 @@ class EventsFlowTest extends AbstractIntegrationTest {
         QueueInformation info = admin.getQueueInfo(queue);
         return info == null ? 0 : info.getMessageCount();
     }
+
+    @Test
+    void theSeatsOfTheEventAreInTheMail() {
+        String email = "seats-" + UUID.randomUUID() + "@example.com";
+        UUID user = IdentityStandIn.user(email, "Seats");
+        UUID booking = UUID.randomUUID();
+        String seat = "{\"seatId\":\"" + UUID.randomUUID()
+                + "\",\"section\":\"Balcony\",\"row\":\"C\",\"number\":7,\"tier\":\"Premium\",\"priceMinor\":8000}";
+        String message = bookingEvent("BookingConfirmed", UUID.randomUUID(), booking, user).replace("\"seats\":[]",
+                "\"seats\":[" + seat + "]");
+
+        publish("booking.booking-confirmed", message);
+
+        assertThat(eventually(30, () -> mailTo(email))).isTrue();
+        RecordingMailer.Sent mail = RecordingMailer.sent().stream().filter(sent -> sent.to().equals(email)).findFirst()
+                .orElseThrow();
+        assertThat(mail.text().body()).contains("Section Balcony, row C, seat 7 (Premium), 80.00 UZS");
+        assertThat(mail.text().html()).contains("<li>Section Balcony, row C, seat 7 (Premium), 80.00 UZS</li>");
+    }
 }
