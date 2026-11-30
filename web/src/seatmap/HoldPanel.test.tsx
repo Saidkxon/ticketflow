@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Booking } from '../api/booking';
 import { HoldPanel } from './HoldPanel';
@@ -25,7 +26,7 @@ function holdEndingIn(ms: number): ActiveHold {
 describe('HoldPanel', () => {
   it('counts down, warns in the last minute and reports the end once', () => {
     const onExpired = vi.fn();
-    render(<HoldPanel hold={holdEndingIn(62_000)} busy={false} onRelease={() => undefined} onExpired={onExpired} />);
+    render(<MemoryRouter><HoldPanel hold={holdEndingIn(62_000)} busy={false} onRelease={() => undefined} onExpired={onExpired} /></MemoryRouter>);
     expect(screen.getByTestId('countdown')).toHaveTextContent('1:02');
     expect(screen.queryByText('Less than a minute left.')).not.toBeInTheDocument();
 
@@ -42,7 +43,7 @@ describe('HoldPanel', () => {
   });
 
   it('is right at once when the tab becomes visible again', () => {
-    render(<HoldPanel hold={holdEndingIn(120_000)} busy={false} onRelease={() => undefined} onExpired={() => undefined} />);
+    render(<MemoryRouter><HoldPanel hold={holdEndingIn(120_000)} busy={false} onRelease={() => undefined} onExpired={() => undefined} /></MemoryRouter>);
     // The timers of a hidden tab do not run, but time passes: the clock is read, not counted.
     vi.setSystemTime(Date.now() + 90_000);
     vi.spyOn(performance, 'now').mockReturnValue(monotonicNow() + 90_000);
@@ -51,7 +52,32 @@ describe('HoldPanel', () => {
   });
 
   it('shows the busy state of the release button', () => {
-    render(<HoldPanel hold={holdEndingIn(60_000)} busy onRelease={() => undefined} onExpired={() => undefined} />);
+    render(<MemoryRouter><HoldPanel hold={holdEndingIn(60_000)} busy onRelease={() => undefined} onExpired={() => undefined} /></MemoryRouter>);
     expect(screen.getByRole('button', { name: 'Releasing…' })).toBeDisabled();
+  });
+
+  it('leads to the checkout page of the booking', () => {
+    render(
+      <MemoryRouter>
+        <HoldPanel hold={holdEndingIn(60_000)} busy={false} onRelease={() => undefined} onExpired={() => undefined} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Continue to payment' })).toHaveAttribute('href', '/bookings/b1/checkout');
+    expect(screen.getByRole('button', { name: 'Release seats' })).toBeEnabled();
+  });
+
+  it('shows a running payment without a release button, and does not end it at the deadline', () => {
+    const onExpired = vi.fn();
+    const paying = { booking: { ...booking, status: 'PAYMENT_PENDING' } as Booking, deadline: monotonicNow() + 1_000 };
+    render(
+      <MemoryRouter>
+        <HoldPanel hold={paying} busy={false} onRelease={() => undefined} onExpired={onExpired} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', { name: 'Your payment is being processed' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See your payment' })).toHaveAttribute('href', '/bookings/b1/checkout');
+    expect(screen.queryByRole('button', { name: /Release/ })).not.toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(5_000));
+    expect(onExpired).not.toHaveBeenCalled();
   });
 });

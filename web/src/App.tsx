@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router';
 import { AccountPage } from './pages/AccountPage';
+import { CheckoutPage } from './checkout/CheckoutPage';
 import { EventPage } from './pages/EventPage';
 import { AdminLocationsPage } from './pages/AdminLocationsPage';
 import { HomePage } from './pages/HomePage';
@@ -19,6 +20,14 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
         <Route path="events/:eventId" element={<EventPage />} />
+        <Route
+          path="bookings/:bookingId/checkout"
+          element={
+            <RequireAuth>
+              <CheckoutPage />
+            </RequireAuth>
+          }
+        />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
         <Route

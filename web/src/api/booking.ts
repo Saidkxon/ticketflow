@@ -43,12 +43,33 @@ export async function releaseHold(fetcher: Fetcher, bookingId: string): Promise<
   return readJson<Booking>(await fetcher(`/api/v1/bookings/${encodeURIComponent(bookingId)}/release`, { method: 'POST' }));
 }
 
+/** One booking of the customer. A booking of somebody else is a 404, like one that does not exist. */
+export async function getBooking(fetcher: Fetcher, bookingId: string, signal?: AbortSignal): Promise<Booking> {
+  return readJson<Booking>(await fetcher(`/api/v1/bookings/${encodeURIComponent(bookingId)}`, { signal }));
+}
+
 /**
- * The customer's live hold on an event, or null. A hold whose deadline has passed is already EXPIRED in the answer, so
- * HELD means it still runs. Booking has no filter by event yet, so this reads the newest bookings of the customer; a
- * hold is always among the newest unless 50 later bookings exist (a filter on the server is on the Phase 5 list).
+ * Starts the payment of a hold (answer 202: the payment is not decided yet; read the booking again to see how it ends).
+ * `testCard` is the number of a test card of the simulated provider; no real card number is ever sent from the web app.
+ * There is no Idempotency-Key: the server refuses a second payment while one runs (ADR-0006, note of PR 25).
+ */
+export async function startPayment(fetcher: Fetcher, bookingId: string, testCard: string): Promise<Booking> {
+  return readJson<Booking>(
+    await fetcher(`/api/v1/bookings/${encodeURIComponent(bookingId)}/pay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ testCard }),
+    }),
+  );
+}
+
+/**
+ * The customer's live hold on an event, or null: HELD (the seats wait for a payment) or PAYMENT_PENDING (a payment
+ * runs). A hold whose deadline has passed is already EXPIRED in the answer. Booking has no filter by event yet, so this
+ * reads the newest bookings of the customer; a hold is always among the newest unless 50 later bookings exist (a
+ * filter on the server is on the Phase 5 list).
  */
 export async function findActiveHold(fetcher: Fetcher, eventId: string, signal?: AbortSignal): Promise<Booking | null> {
   const page = await readJson<BookingPage>(await fetcher(`/api/v1/bookings?page=0&size=${LOOKUP_PAGE_SIZE}`, { signal }));
-  return page.items.find((booking) => booking.eventId === eventId && booking.status === 'HELD') ?? null;
+  return page.items.find((booking) => booking.eventId === eventId && (booking.status === 'HELD' || booking.status === 'PAYMENT_PENDING')) ?? null;
 }

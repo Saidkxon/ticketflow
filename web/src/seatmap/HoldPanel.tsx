@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { Link } from 'react-router';
 import { formatMoney } from '../money';
-import { formatCountdown, monotonicNow, remainingMs, type ActiveHold } from './holdClock';
+import { formatCountdown, type ActiveHold } from './holdClock';
+import { useRemaining } from './useRemaining';
 
 interface Props {
   hold: ActiveHold;
@@ -9,39 +11,32 @@ interface Props {
   onExpired: () => void;
 }
 
-/** The seats the customer holds, the time left and the way to give them back (FR-15). */
+/**
+ * The seats the customer holds, the time left, the way to pay and the way to give them back (FR-15). While a payment
+ * runs (PAYMENT_PENDING) the seats cannot be released: the checkout page shows how the payment ends.
+ */
 export function HoldPanel({ hold, busy, onRelease, onExpired }: Props) {
-  const [now, setNow] = useState(monotonicNow);
   const expiredFor = useRef<string | null>(null);
-  const left = remainingMs(hold, now);
+  const left = useRemaining(hold);
+  const { booking } = hold;
+  const paying = booking.status === 'PAYMENT_PENDING';
+  const checkoutPath = `/bookings/${encodeURIComponent(booking.id)}/checkout`;
 
   useEffect(() => {
-    const tick = () => setNow(monotonicNow());
-    tick();
-    // A timer in a hidden tab runs rarely, but the time is read from the clock, never counted: so it is right at once.
-    const id = setInterval(tick, 500);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [hold]);
-
-  useEffect(() => {
-    if (left <= 0 && expiredFor.current !== hold.booking.id) {
-      expiredFor.current = hold.booking.id;
+    // A running payment may still end well after the deadline (ADR-0006, rule R6): the checkout page decides then.
+    if (left <= 0 && !paying && expiredFor.current !== booking.id) {
+      expiredFor.current = booking.id;
       onExpired();
     }
-  }, [left, hold.booking.id, onExpired]);
+  }, [left, paying, booking.id, onExpired]);
 
-  const { booking } = hold;
   return (
     <section aria-labelledby="hold-heading" className="selection hold">
-      <h2 id="hold-heading">Your seats are held</h2>
+      <h2 id="hold-heading">{paying ? 'Your payment is being processed' : 'Your seats are held'}</h2>
       <p>
         Time left: <strong role="timer" data-testid="countdown">{formatCountdown(left)}</strong>
       </p>
-      {left <= 60_000 && left > 0 && <p role="status">Less than a minute left.</p>}
+      {left <= 60_000 && left > 0 && !paying && <p role="status">Less than a minute left.</p>}
       <ul>
         {booking.seats.map((seat) => (
           <li key={seat.seatId}>
@@ -54,10 +49,16 @@ export function HoldPanel({ hold, busy, onRelease, onExpired }: Props) {
           Total: <span data-testid="total">{formatMoney(booking.totalMinor, booking.currency)}</span>
         </strong>
       </p>
-      <p>Payment is not available yet. Your seats stay held until the time runs out or you release them.</p>
-      <button type="button" onClick={onRelease} disabled={busy}>
-        {busy ? 'Releasing…' : 'Release seats'}
-      </button>
+      <p>
+        <Link className="button-link" to={checkoutPath}>
+          {paying ? 'See your payment' : 'Continue to payment'}
+        </Link>
+      </p>
+      {!paying && (
+        <button type="button" onClick={onRelease} disabled={busy}>
+          {busy ? 'Releasing…' : 'Release seats'}
+        </button>
+      )}
     </section>
   );
 }
