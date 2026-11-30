@@ -1,0 +1,82 @@
+spring:
+  application:
+    name: notification-service
+  # Each service owns its own database and role (ADR-0005). The password has no default,
+  # so no secret is stored in the repository (NFR-7). If it is missing, Spring keeps the literal
+  # placeholder text and the database rejects the login at startup.
+  datasource:
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/notification}
+    username: ${NOTIFICATION_DB_USER:notification}
+    password: ${NOTIFICATION_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      connection-timeout: 3000
+
+  # The message broker (ADR-0003). The password has no default, like the database password (NFR-7). Publisher confirms
+  # and "mandatory" let Notification know that the broker took a message it parks in the dead-letter queue.
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:15673}
+    username: ${RABBITMQ_USER:ticketflow}
+    password: ${RABBITMQ_PASSWORD}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        # A failing message is never put straight back at the front of the queue (that would spin). The listener
+        # decides: retry later through the retry queue, or park it in the dead-letter queue.
+        default-requeue-rejected: false
+
+  # Email goes by SMTP. In development the host is the mail catcher of deploy/compose.yaml, which keeps every mail
+  # and sends nothing to the outside. Short timeouts, so a mail server that hangs does not hold a database transaction.
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail:
+        smtp:
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
+
+server:
+  port: 18085
+
+# Health endpoints live on their own port, which nothing routes (ADR-0008, ADR-0013). Notification has no other
+# endpoint: nobody calls it (ADR-0002). Readiness depends on its own database only (ADR-0008); when the broker, Identity
+# or the mail server is down, events wait in their queues and are retried, so the service stays "ready" (NFR-3).
+management:
+  server:
+    port: 19085
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  health:
+    rabbit:
+      enabled: false
+    mail:
+      enabled: false
+
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
+ticketflow:
+  notification:
+    # Notification asks Identity for the email address of the customer at the moment it writes (ADR-0006: events carry no
+    # personal data). The secret has no default (NFR-7); without it no mail can be sent and events wait in the retry queues.
+    identity:
+      identity-uri: ${IDENTITY_URI:http://localhost:18082}
+      client-secret: ${NOTIFICATION_SERVICE_CLIENT_SECRET:}
+    mail:
+      from: ${MAIL_FROM:TicketFlow <no-reply@ticketflow.local>}

@@ -11,6 +11,8 @@ import com.ticketflow.identity.sessions.RefreshCookies;
 import com.ticketflow.identity.sessions.RequestOriginNotAllowedException;
 import com.ticketflow.identity.tokens.InvalidClientException;
 import com.ticketflow.identity.tokens.ScopeNotAllowedException;
+import com.ticketflow.identity.users.ServiceScopeMissingException;
+import com.ticketflow.identity.users.ServiceTokenRequiredException;
 import com.ticketflow.identity.users.TokenUserNotFoundException;
 import com.ticketflow.identity.users.UserNotFoundException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -135,6 +137,25 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setTitle("Unauthenticated");
         enrich(problem, "UNAUTHENTICATED");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
+    }
+
+    @ExceptionHandler(ServiceTokenRequiredException.class)
+    public ResponseEntity<ProblemDetail> handleServiceTokenRequired(ServiceTokenRequiredException ex) {
+        // The same plain answer for a missing and for an invalid service token (ADR-0004).
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED, "Authentication is required.");
+        problem.setTitle("Unauthenticated");
+        enrich(problem, "UNAUTHENTICATED");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
+    }
+
+    @ExceptionHandler(ServiceScopeMissingException.class)
+    public ResponseEntity<ProblemDetail> handleServiceScopeMissing(ServiceScopeMissingException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, "This service token may not be used for this request.");
+        problem.setTitle("Forbidden");
+        enrich(problem, "FORBIDDEN");
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(problem);
     }
 
     @ExceptionHandler(UserNotFoundException.class)

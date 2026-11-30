@@ -35,6 +35,15 @@ class BearerTokenFilter extends OncePerRequestFilter {
         this.verifier = verifier;
     }
 
+    /**
+     * Internal endpoints stand on a service token, which this filter cannot read (it is no user's token): leave
+     * them alone, so a valid service token is not logged as a rejected access token.
+     */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/internal/");
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {

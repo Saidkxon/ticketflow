@@ -15,6 +15,8 @@ servers:
 tags:
   - name: service-tokens
     description: Short-lived tokens that one service uses to call another
+  - name: contact
+    description: The address of a user, for the service that writes to them
 
 paths:
   /internal/v1/service-tokens:
@@ -71,6 +73,64 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 
+  /internal/v1/users/{userId}/contact:
+    get:
+      tags: [contact]
+      operationId: getUserContact
+      security: []
+      summary: The email address and name of one user
+      description: |
+        For a service that must write to a user. Events carry no personal data (ADR-0006), so Notification asks here at
+        the moment it sends a mail. The credential is a **service token** (`Authorization: Bearer`) for the audience
+        `identity-service` with the scope `user.contact.read`. A user's access token, a token for another audience, or no
+        token is refused. The token is checked before the database is asked, so nobody learns which user IDs exist
+        without it.
+
+        The answer is personal data: it is never cached (`Cache-Control: no-store`) and never logged.
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The contact
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+        '400':
+          description: The user ID is not a UUID (code `INVALID_REQUEST`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: No token, or a token that is not a valid service token for Identity (code `UNAUTHENTICATED`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: A valid service token without the scope `user.contact.read` (code `FORBIDDEN`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: No such user (code `USER_NOT_FOUND`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
 components:
   schemas:
     ServiceTokenRequest:
@@ -113,6 +173,18 @@ components:
           type: integer
           description: Seconds until the token expires
           example: 300
+    Contact:
+      type: object
+      required: [userId, email, displayName]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
     Problem:
       type: object
       required: [type, title, status, code]

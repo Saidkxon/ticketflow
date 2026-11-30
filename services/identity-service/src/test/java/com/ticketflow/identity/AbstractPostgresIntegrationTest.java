@@ -22,6 +22,9 @@ public abstract class AbstractPostgresIntegrationTest {
     /** The secret of the booking-service client in tests (ADR-0004, Part D). */
     protected static final String TEST_CLIENT_SECRET = "test-secret-of-the-booking-service-client";
 
+    /** The secret of the notification-service client in tests (it may ask for the contact scope and one more). */
+    protected static final String TEST_NOTIFICATION_SECRET = "test-secret-of-the-notification-service-client";
+
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.6");
     private static final Path KEY_DIRECTORY;
 
@@ -45,5 +48,9 @@ public abstract class AbstractPostgresIntegrationTest {
         registry.add("ticketflow.identity.service-clients.clients.booking-service.secret", () -> TEST_CLIENT_SECRET);
         registry.add("ticketflow.identity.service-clients.clients.booking-service.allowed.payment-service",
                 () -> "payment.attempt.create,payment.attempt.read");
+        registry.add("ticketflow.identity.service-clients.clients.notification-service.secret",
+                () -> TEST_NOTIFICATION_SECRET);
+        registry.add("ticketflow.identity.service-clients.clients.notification-service.allowed.identity-service",
+                () -> "user.contact.read,user.audit.read");
     }
 }

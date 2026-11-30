@@ -38,6 +38,11 @@ ticketflow:
           secret: ${BOOKING_SERVICE_CLIENT_SECRET:}
           allowed:
             payment-service: payment.attempt.create,payment.attempt.read
+        # Notification asks Identity for the email address of the customer it writes to (PR 26).
+        notification-service:
+          secret: ${NOTIFICATION_SERVICE_CLIENT_SECRET:}
+          allowed:
+            identity-service: user.contact.read
     # Refresh tokens and their cookie (ADR-0004). allowed-origins are the web app origins that may
     # call refresh and logout (comma separated). The cookie is Secure; browsers still accept it on localhost.
     # The first Admin (ADR-0004): the user with this email gets the ADMIN role at startup. See deploy/README.md.
