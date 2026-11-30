@@ -245,6 +245,14 @@ describe('the account page', () => {
   });
 });
 
+describe('the checkout page', () => {
+  it('sends a visitor to the sign in page', async () => {
+    renderApp(fakeApi(), '/bookings/booking-1/checkout');
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+  });
+});
+
 describe('other pages', () => {
   it('shows a not found page for an unknown path', async () => {
     renderApp(fakeApi(), '/nothing-here');

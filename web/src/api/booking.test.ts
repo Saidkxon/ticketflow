@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findActiveHold, holdSeats, releaseHold, type Booking } from './booking';
+import { findActiveHold, getBooking, holdSeats, releaseHold, startPayment, type Booking } from './booking';
 import { ApiError } from './problem';
 
 const held = (id: string, eventId: string, status: string) => ({ id, eventId, status }) as Booking;
@@ -43,5 +43,35 @@ describe('booking API', () => {
     expect(fetcher.mock.calls[0][0]).toBe('/api/v1/bookings?page=0&size=50');
     fetcher.mockResolvedValue(ok({ items: items.slice(0, 2), page: 0, size: 50, totalItems: 2 }));
     expect(await findActiveHold(fetcher, 'event-1')).toBeNull();
+  });
+
+  it('also finds a hold whose payment is running', async () => {
+    const items = [held('1', 'event-1', 'CONFIRMED'), held('2', 'event-1', 'PAYMENT_PENDING')];
+    const fetcher = vi.fn().mockResolvedValue(ok({ items, page: 0, size: 50, totalItems: 2 }));
+    expect((await findActiveHold(fetcher, 'event-1'))?.id).toBe('2');
+  });
+
+  it('reads one booking by its ID', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok({ id: 'b/1' }));
+    await getBooking(fetcher, 'b/1');
+    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/bookings/b%2F1');
+  });
+
+  it('starts a payment with the test card and no other card data', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok({ id: 'b1' }));
+    await startPayment(fetcher, 'b1', '4242424242424242');
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url).toBe('/api/v1/bookings/b1/pay');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ testCard: '4242424242424242' });
+  });
+
+  it('reports a refused payment with its code', async () => {
+    const body = { type: 'about:blank', title: 't', status: 409, code: 'PAYMENT_IN_PROGRESS' };
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(body), { status: 409, headers: { 'Content-Type': 'application/problem+json' } }),
+    );
+    const error = await startPayment(fetcher, 'b1', '4242424242424242').catch((e: unknown) => e);
+    expect((error as ApiError).code).toBe('PAYMENT_IN_PROGRESS');
   });
 });
