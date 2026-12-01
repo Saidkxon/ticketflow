@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft, 2026-11-24. Waiting for the instructor's approval and for answers to the questions below |
+| **Status** | Built. PRs 16 to 29 are merged; PR 30 (this close-out) is in review, 2026-12-01 |
 | **Goal** | A customer can pay for held seats with a simulated provider and get a confirmed booking, see their tickets, cancel and get a refund, and is notified by email. Every failure path ends in a clear final state with money returned when it should be (ADR-0006) |
 | **Out of scope** | A real payment provider, partial refunds, several payment methods, QR codes on tickets, an organizer sales dashboard (FR-17 is planned after the UX pass), real outgoing email (Phase 5) |
 | **Estimate** | 16 pull requests (numbers 16 to 30 and 17b continue the numbering of Phase 4b). About 3 weeks at 10 to 15 hours a week. This is the riskiest phase so far: money, concurrency and three services in one flow |
@@ -11,7 +11,7 @@
 
 - **ADR-0006** decides the whole flow: Booking owns the state machine, Payment is a participant, Notification only reacts to events. The rules R1 to R8 and the nine test obligations are the specification of this phase. Nothing here changes them.
 - **ADR-0002, ADR-0003, ADR-0009:** one quick idempotent call from Booking to Payment, the result as an event through the outbox, schemas in `contracts/`, consumers that tolerate duplicates.
-- **Phase 4b** gave us holds, expiry and release, and a web app that holds seats. The hold panel already says "Payment is not available yet"; PR 28 replaces that sentence with a button.
+- **Phase 4b** gave us holds, expiry and release, and a web app that holds seats. The hold panel said "Payment is not available yet"; PR 28 replaced that sentence with a button.
 
 ## Part 0: Test data for the stack (1 pull request)
 
@@ -51,8 +51,8 @@
 | # | Pull request | Delivers |
 |---|---|---|
 | 28 | Checkout (merged, #86) | New page `/bookings/:id/checkout` (signed-in only; the hold panel's "Continue to payment" leads there). A test-card form: the four cards of the simulated provider as radio buttons, each with what it does; there is **no field for a card number**, so no real card number can be sent. **Processing state:** after `POST /pay` (202) the page reads `GET /bookings/{id}` every 2 s, backing off by 0.5 s to at most 5 s (ADR-0011); it pauses in a hidden tab, never shows success before the server says CONFIRMED, and a failed read shows "the connection is poor, trying again", never a failure. **Outcomes:** confirmed (booking reference = the ticket, seats, total, "confirmation is on its way to your email"); declined (the booking returns to HELD: "did not go through, nothing was charged, try another card", pay again up to 3 times); ended (time ran out or no attempt left; says that money paid at the last moment is refunded); cancelled; not found. The countdown keeps running through a payment's grace time and the page waits for the answer after 0:00 instead of declaring failure. A double click sends one payment; a payment already running (another tab) is followed, not reported as an error. The event page's hold lookup now also finds a hold whose payment runs (PAYMENT_PENDING): the panel shows "your payment is being processed" and no release button. No API or contract change. Tests: the whole page with fake timers (processing, backoff timing, poor connection, decline and retry, grace time, expiry, refusals, double click, other states), the API calls, the messages, the hold panel, the route guard |
-| 29 | My tickets and cancel (in review) | Web only, no API change. **`/bookings` (My tickets):** the customer's bookings newest first, 20 per page with Newer/Older (FR-16); each row shows the event title (read from the public Catalog endpoint; a plain "Event" if Catalog no longer knows it), the status in words (Waiting for payment, Payment is being processed, Confirmed, Expired, Cancelled), the seat count and the total, and a Details link. **`/bookings/:id`:** the event with date and place, status, booking reference (the ticket), seats and total. A confirmed booking has "Cancel booking" with a confirmation step: it says that the whole amount is paid back and that an email follows, the safe answer "Keep my booking" has the focus, and a double click sends one request (cancelling twice is safe on the server anyway, ADR-0006). A refusal `BOOKING_NOT_CONFIRMED` makes the page read the booking again and show what it is now. A booking waiting for payment or with a running payment leads to the checkout page; an expired or cancelled one is explained. "My tickets" is in the header of a signed-in customer; the confirmed page of the checkout links to the booking. All three pages need a signed-in user. The list is read again after every cancellation. Not in this PR: filtering or searching the history, and cancelling after the event has started (no rule exists yet; decide in the UX pass). Tests: the list (rows, fallback title, empty, paging, retry), the booking page (all statuses, cancel flow, focus, double click, refusals, list refresh), the API calls, the messages, the header and route guards |
-| 30 | Wrap-up | The smoke test runs the whole path: browse, hold, pay, confirmed, cancel, refund. The load check from PR 16 runs again with payments. ADR clarifications as built, exit checks by hand, plan close-out |
+| 29 | My tickets and cancel (merged, #87) | Web only, no API change. **`/bookings` (My tickets):** the customer's bookings newest first, 20 per page with Newer/Older (FR-16); each row shows the event title (read from the public Catalog endpoint; a plain "Event" if Catalog no longer knows it), the status in words (Waiting for payment, Payment is being processed, Confirmed, Expired, Cancelled), the seat count and the total, and a Details link. **`/bookings/:id`:** the event with date and place, status, booking reference (the ticket), seats and total. A confirmed booking has "Cancel booking" with a confirmation step: it says that the whole amount is paid back and that an email follows, the safe answer "Keep my booking" has the focus, and a double click sends one request (cancelling twice is safe on the server anyway, ADR-0006). A refusal `BOOKING_NOT_CONFIRMED` makes the page read the booking again and show what it is now. A booking waiting for payment or with a running payment leads to the checkout page; an expired or cancelled one is explained. "My tickets" is in the header of a signed-in customer; the confirmed page of the checkout links to the booking. All three pages need a signed-in user. The list is read again after every cancellation. Not in this PR: filtering or searching the history, and cancelling after the event has started (no rule exists yet; decide in the UX pass). Tests: the list (rows, fallback title, empty, paging, retry), the booking page (all statuses, cancel flow, focus, double click, refusals, list refresh), the API calls, the messages, the header and route guards |
+| 30 | Wrap-up (in review) | The smoke test already runs the whole path (browse, hold, pay, confirmed, cancel, refund and the mails; no change needed). **The load check** (`scripts/load-check.mjs`) now also pays, waits for `CONFIRMED` and cancels with 50 customers at the same moment, with the targets in `docs/runbooks/load-check.md`; the measured numbers are recorded there after a run on a real stack. ADR-0006 clarified (the expiry from `PAYMENT_PENDING` is built; consolidated as-built note). The exit checks below and the list of known gaps. Plan close-out |
 
 ## Questions for the instructor (the default applies if you do not answer)
 
@@ -60,7 +60,7 @@
 2. **Payment attempts per hold:** up to 3. Default: 3.
 3. **Grace period while a payment is in flight:** 2 minutes, once per attempt. Default: 2 minutes.
 4. **Notification channel:** email, with a mail catcher in development and no real sending until Phase 5. Default: yes. (The architecture document marks this as "to confirm at the first Notification slice".)
-5. **Test cards:** the result of a payment is chosen by the card number typed in the checkout form. Default: yes, because it is easy to demonstrate and to test.
+5. **Test cards:** the result of a payment is chosen by the test card picked in the checkout form (a list of four cards, no card number is typed). Default: yes, because it is easy to demonstrate and to test.
 6. **Tickets:** a booking reference is the ticket in the MVP; no QR code and no PDF. Default: yes.
 
 ## Risks and how this plan handles them
@@ -69,6 +69,31 @@
 - **Concurrency and money:** the nine test obligations of ADR-0006 are written as tests in the pull requests above, against a real PostgreSQL and, where an event goes through the broker, a real RabbitMQ (Testcontainers). A pull request that adds a saga rule is not approved without its test.
 - **Three services in one flow:** the order of the parts is chosen so that each pull request is useful and testable alone. Payment can be tried with `curl` before Booking calls it, and Booking can be tried with a stub payment result before the real one exists.
 - **Time:** about 3 weeks is an estimate for the pull requests as listed. If the saga tests find a design problem, the design changes in ADR-0006 first, in its own pull request.
+
+## Exit checks by hand
+
+Done by the instructor on a fresh stack (`down`, then `up -d --build --wait`), in the browser at `http://localhost:18090`:
+
+1. Sign in, open a published event, choose seats, hold them, continue to payment, pay with the card that succeeds: the page says the booking is confirmed and the booking shows under My tickets.
+2. Mailpit (`http://127.0.0.1:18025`) shows the "booking confirmed" mail with the seats.
+3. Cancel that booking in My tickets: it shows as cancelled, the seats are free on the seat map again, and Mailpit shows the "booking cancelled" mail with the refund text.
+4. Pay a second booking with the card that is declined: the page says so, the seats stay held and the customer can try again (up to 3 attempts), and no mail is sent.
+5. `bash scripts/smoke-test.sh` ends with all `ok`; `node scripts/load-check.mjs` (runbook) ends with all `ok`.
+
+## Known gaps after this phase
+
+These are decided, written down and not forgotten; none blocks the phase.
+
+| Gap | Where it goes |
+|---|---|
+| The mails do not name the event or its date (Notification would need a call to Catalog) | UX pass |
+| A confirmed booking can be cancelled at any time, even after the event started (no rule decided yet) | Question for the instructor, before Phase 5 |
+| No mail for `PaymentFailed` (decided: the page already tells the customer) | Kept as decided |
+| `Idempotency-Key` is not required for pay, release and cancel (they are idempotent by the state of the booking; ADR-0006 notes it) | Kept as decided |
+| The list of bookings cannot be filtered by event on the server | Phase 5 |
+| Docker builds download Maven in parallel and Maven Central answered 429 once in CI | Phase 5: shared Maven cache or a base image with Maven |
+| The load-check event, customers and mails cannot be deleted | Phase 5 (data tools) |
+| The look of the web app is still plain | UX pass, next |
 
 ## After this phase
 
