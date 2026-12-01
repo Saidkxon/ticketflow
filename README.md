@@ -9,8 +9,8 @@ Built as independently deployable **microservices** (Java, Spring Boot), each ow
 | | |
 |---|---|
 | Charter | **v1.0 approved** (2026-11-01) |
-| Current phase | **Phase 4b: Booking** (Phases 0-3 and 4a Identity and Catalog are done) |
-| Code | Gateway, Catalog and Identity services, web app (sign-in, event list), contracts, Docker Compose deployment |
+| Current phase | **Phase 4c: Payment** is closing (Phases 0-3, 4a Identity and Catalog and 4b Booking are done); the UX pass is next |
+| Code | Gateway, Catalog, Identity, Booking, Payment and Notification services, web app (sign-in, events, seat map, hold, checkout, My tickets), contracts, Docker Compose deployment |
 
 ## Documentation
 
@@ -20,6 +20,7 @@ Built as independently deployable **microservices** (Java, Spring Boot), each ow
 | [System context and containers](docs/architecture/01-system-context-and-containers.md) | C4 diagrams, component responsibilities, preliminary booking flow |
 | [Architecture decision records](docs/adr/README.md) | Index of ADRs and their status |
 | [Phase 4b plan](docs/plans/phase-4b-booking.md) | The 15 pull requests that build Booking and the seat map |
+| [Phase 4c plan](docs/plans/phase-4c-payment.md) | The pull requests that build Payment, the saga, Notification, checkout and My tickets |
 
 ## Repository layout
 
@@ -35,7 +36,7 @@ ticketflow/
   .github/       CI workflows, PR template, CODEOWNERS
 ```
 
-`services/` holds the gateway, Catalog, Identity, Booking, Notification and Payment (attempts, a simulated provider and refunds) today; Booking consumes its events; Notification (mails to customers, with a mail catcher in development) is built in Phase 4c.
+`services/` holds the gateway, Catalog, Identity, Booking, Notification and Payment (attempts, a simulated provider and refunds) today; Booking consumes its events; Notification sends mails to customers (a mail catcher in development, real sending in Phase 5).
 
 ## First-time repository setup (instructor action)
 
