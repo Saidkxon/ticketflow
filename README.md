@@ -9,7 +9,7 @@ Built as independently deployable **microservices** (Java, Spring Boot), each ow
 | | |
 |---|---|
 | Charter | **v1.0 approved** (2026-11-01) |
-| Current phase | **Phase 4c: Payment** is closing (Phases 0-3, 4a Identity and Catalog and 4b Booking are done); the UX pass is next |
+| Current phase | **UX pass** is in progress (Phases 0-3, 4a Identity and Catalog, 4b Booking and 4c Payment are done) |
 | Code | Gateway, Catalog, Identity, Booking, Payment and Notification services, web app (sign-in, events, seat map, hold, checkout, My tickets), contracts, Docker Compose deployment |
 
 ## Documentation
@@ -21,6 +21,7 @@ Built as independently deployable **microservices** (Java, Spring Boot), each ow
 | [Architecture decision records](docs/adr/README.md) | Index of ADRs and their status |
 | [Phase 4b plan](docs/plans/phase-4b-booking.md) | The 15 pull requests that build Booking and the seat map |
 | [Phase 4c plan](docs/plans/phase-4c-payment.md) | The pull requests that build Payment, the saga, Notification, checkout and My tickets |
+| [UX pass plan](docs/plans/ux-pass.md) | The phone-first look, photos, privacy policy, delete account and Google sign-in |
 
 ## Repository layout
 

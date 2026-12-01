@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { Link, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useSessionState, useSessionStore } from './auth/SessionContext';
+import { AccountIcon, BrandMark, EventsIcon, LocationIcon, ManageIcon, TicketIcon } from './icons';
 import { LocationGate } from './location/LocationGate';
 
 export function Layout() {
   const session = useSessionState();
   const store = useSessionStore();
   const [leaving, setLeaving] = useState(false);
+  const { pathname } = useLocation();
 
   async function signOut() {
     setLeaving(true);
@@ -17,40 +19,72 @@ export function Layout() {
     }
   }
 
+  // A new page element for each path, so the page slides in (the animation is in styles.css and off for people who
+  // asked their device for less motion). Only the path counts: a page change inside one list keeps its state.
+  const page = (
+    <div key={pathname} className="page">
+      <Outlet />
+    </div>
+  );
+
   return (
     <>
       <header className="site-header">
         <Link to="/" className="brand">
-          TicketFlow
+          <BrandMark />
+          <span>TicketFlow</span>
         </Link>
-        <nav aria-label="Account">
+        {session.status === 'signedIn' && (
+          // On a phone this is the bar at the bottom of the screen; on a wide screen it sits in the header.
+          <nav aria-label="Main" className="tab-bar">
+            <NavLink to="/" end>
+              <EventsIcon />
+              <span className="tab-label">Events</span>
+            </NavLink>
+            <NavLink to="/bookings">
+              <TicketIcon />
+              <span className="tab-label">My tickets</span>
+            </NavLink>
+            {session.user.roles.includes('ORGANIZER') && (
+              <NavLink to="/organizer">
+                <ManageIcon />
+                <span className="tab-label">My events</span>
+              </NavLink>
+            )}
+            {session.user.roles.includes('ADMIN') && (
+              <NavLink to="/admin/locations">
+                <LocationIcon />
+                <span className="tab-label">Locations</span>
+              </NavLink>
+            )}
+            <NavLink to="/account">
+              <AccountIcon />
+              <span className="tab-label">{session.user.displayName}</span>
+            </NavLink>
+          </nav>
+        )}
+        <div className="header-actions">
           {session.status === 'signedIn' && (
-            <>
-              {session.user.roles.includes('ORGANIZER') && <Link to="/organizer">My events</Link>}
-              {session.user.roles.includes('ADMIN') && <Link to="/admin/locations">Locations</Link>}
-              <Link to="/bookings">My tickets</Link>
-              <Link to="/account">{session.user.displayName}</Link>
-              <button type="button" onClick={() => void signOut()} disabled={leaving}>
-                Sign out
-              </button>
-            </>
+            <button type="button" className="quiet" onClick={() => void signOut()} disabled={leaving}>
+              Sign out
+            </button>
           )}
           {session.status === 'signedOut' && (
             <>
               <Link to="/login">Sign in</Link>
-              <Link to="/register">Create account</Link>
+              <Link to="/register" className="button-link">
+                Create account
+              </Link>
             </>
           )}
-        </nav>
+        </div>
       </header>
       <main>
         {session.status === 'signedIn' ? (
           // One gate per signed-in user: the location question comes before any page (ADR-0015).
-          <LocationGate key={session.user.id}>
-            <Outlet />
-          </LocationGate>
+          <LocationGate key={session.user.id}>{page}</LocationGate>
         ) : (
-          <Outlet />
+          page
         )}
       </main>
     </>

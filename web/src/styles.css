@@ -1,43 +1,246 @@
+/* TicketFlow look (PR 31). The colors and sizes come from the approved phone design: soft green and soft yellow on
+   white, deep green for what you press, near-black green for text. One light theme only. */
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+  --white: #ffffff;
+  --soft: #eef7f0;
+  --mint: #ddf0e2;
+  --butter: #fff1b8;
+  --butter-ink: #5c4600;
+  --green: #1f7a4d;
+  --green-dark: #17613c;
+  --ink: #14231b;
+  --muted: #55655c;
+  --line: #e3ebe5;
+  --field-line: #7a8c81; /* 3.5 to 1 on white: a field edge must be seen (WCAG 1.4.11) */
+  --danger: #b3261e;
+  --danger-soft: #fbe4e2;
+  --radius-s: 10px;
+  --radius-m: 14px;
+  --radius-l: 20px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 150ms;
+  --slow: 260ms;
+  --tab-bar-height: 4.75rem;
+  font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
+  color: var(--ink);
+  background: var(--white);
 }
 
 body {
   margin: 0;
 }
 
+a {
+  color: var(--green-dark);
+}
+
+a:hover {
+  color: var(--green);
+}
+
+:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  margin: 0.5rem 0 1rem;
+}
+
+h2 {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+/* The header: brand on the left; on a wide screen the main links in the middle, the account actions on the right. */
 .site-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-}
-
-.site-header nav {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
+  padding: 0.5rem 1rem;
+  min-height: 3.5rem;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--line);
+  background: var(--white);
 }
 
 .brand {
-  font-weight: 700;
-  font-size: 1.15rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
   text-decoration: none;
+  color: var(--ink);
+}
+
+.brand:hover {
+  color: var(--ink);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.header-actions .button-link {
+  min-height: 40px;
+  padding: 0 0.9rem;
+}
+
+/* The narrowest phones (360 px and less): a little less air in the header so the buttons keep their space. */
+@media (max-width: 23rem) {
+  .site-header {
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .header-actions {
+    gap: 0.5rem;
+  }
+}
+
+/* On a phone the main links are the bar at the bottom of the screen, where a thumb reaches. */
+.tab-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: space-around;
+  height: var(--tab-bar-height);
+  box-sizing: border-box;
+  padding: 0.4rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+  background: var(--white);
+  border-top: 1px solid var(--line);
+}
+
+.tab-bar a {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--muted);
+}
+
+.tab-bar a[aria-current='page'] {
+  color: var(--green-dark);
+  font-weight: 700;
+}
+
+.tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 main {
   max-width: 40rem;
   margin: 0 auto;
-  padding: 1rem 1.5rem 3rem;
+  padding: 1rem 1rem calc(var(--tab-bar-height) + 1.5rem);
+}
+
+@media (min-width: 48rem) {
+  .site-header {
+    padding: 0.5rem 1.5rem;
+  }
+
+  .brand {
+    font-size: 1.25rem;
+  }
+
+  .header-actions {
+    font-size: 1rem;
+  }
+
+  .header-actions .button-link {
+    min-height: 44px;
+    padding: 0 1.1rem;
+  }
+
+  .tab-bar {
+    position: static;
+    flex: 1;
+    justify-content: flex-start;
+    gap: 0.25rem;
+    height: auto;
+    padding: 0;
+    background: none;
+    border-top: 0;
+  }
+
+  .tab-bar a {
+    flex: none;
+    flex-direction: row;
+    gap: 0.4rem;
+    padding: 0 0.9rem;
+    border-radius: 999px;
+    font-size: 0.95rem;
+  }
+
+  .tab-bar a[aria-current='page'] {
+    background: var(--mint);
+  }
+
+  .tab-label {
+    max-width: 10rem;
+  }
+
+  main {
+    padding-bottom: 3rem;
+  }
+}
+
+/* A new page slides in. People who asked their device for less motion get no movement (see the end of this file). */
+.page {
+  animation: page-in var(--slow) var(--ease) both;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Gray shapes that stand where the content will be, so a page does not jump when it arrives. */
+.skeleton {
+  display: block;
+  min-height: 1rem;
+  border-radius: var(--radius-s);
+  background: linear-gradient(90deg, var(--soft) 25%, var(--mint) 50%, var(--soft) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s linear infinite;
+}
+
+@keyframes skeleton-shimmer {
+  to {
+    background-position: -200% 0;
+  }
 }
 
 form {
   display: grid;
-  gap: 0.75rem;
+  gap: 1rem;
   max-width: 24rem;
 }
 
@@ -49,17 +252,82 @@ label {
 
 input {
   font: inherit;
-  padding: 0.5rem;
+  font-size: 1rem; /* never below 16 px: a phone zooms into a smaller field */
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 1rem;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-m);
+  background: var(--white);
+  color: var(--ink);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  min-height: 0;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  accent-color: var(--green);
+}
+
+input:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--green) 40%, transparent);
+  outline-offset: 0;
+  border-color: var(--green);
 }
 
 button {
   font: inherit;
-  padding: 0.5rem 1rem;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-m);
+  background: var(--white);
+  color: var(--ink);
   cursor: pointer;
+  transition:
+    background-color var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
+}
+
+button:hover:not(:disabled) {
+  background: var(--soft);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* What you press to go on: deep green. */
+button[type='submit'],
+.button-link {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--white);
+}
+
+button[type='submit']:hover:not(:disabled),
+.button-link:hover {
+  border-color: var(--green-dark);
+  background: var(--green-dark);
+  color: var(--white);
 }
 
 button[type='submit'] {
   justify-self: start;
+}
+
+.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
 }
 
 .hint,
@@ -68,16 +336,13 @@ button[type='submit'] {
   font-size: 0.9rem;
 }
 
-.field-error,
-[role='alert'] {
-  color: #b00020;
+.hint {
+  color: var(--muted);
 }
 
-@media (prefers-color-scheme: dark) {
-  .field-error,
-  [role='alert'] {
-    color: #ff8a80;
-  }
+.field-error,
+[role='alert'] {
+  color: var(--danger);
 }
 
 dt {
@@ -94,7 +359,8 @@ dd {
 }
 
 input[aria-invalid='true'] {
-  border-color: #b00020;
+  border-color: var(--danger);
+  border-width: 2px;
 }
 
 table {
@@ -106,7 +372,7 @@ th,
 td {
   text-align: left;
   padding: 0.4rem 0.5rem;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-bottom: 1px solid var(--line);
 }
 
 .pager {
@@ -140,7 +406,7 @@ td {
 }
 
 fieldset {
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border: 1px solid var(--line);
   margin: 0 0 0.75rem;
 }
 
@@ -155,7 +421,7 @@ fieldset {
   width: 100%;
   height: 22rem;
   margin: 1rem 0;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border: 1px solid var(--line);
 }
 
 .history-list {
@@ -172,7 +438,7 @@ fieldset {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #1a73e8;
+  background: var(--green);
   color: #fff;
   font-weight: bold;
   border: 2px solid #fff;
@@ -195,7 +461,7 @@ fieldset {
   max-width: 100%;
   max-height: 70vh;
   overflow: auto;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border: 1px solid var(--line);
   border-radius: 0.4rem;
 }
 
@@ -235,7 +501,7 @@ fieldset {
 }
 
 .seat-selected rect {
-  fill: color-mix(in srgb, #1a73e8 85%, transparent);
+  fill: var(--green);
   stroke-width: 3;
 }
 
@@ -299,12 +565,16 @@ fieldset {
 
 /* Checkout (PR 28). */
 .button-link {
-  display: inline-block;
-  padding: 0.5rem 1rem;
-  border: 1px solid currentColor;
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  box-sizing: border-box;
+  border: 1px solid var(--green);
+  border-radius: var(--radius-m);
+  font-weight: 600;
   text-decoration: none;
-  color: inherit;
 }
 
 .test-cards {
@@ -335,11 +605,27 @@ fieldset {
 }
 
 .booking-list li {
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border: 1px solid var(--line);
   border-radius: 6px;
   padding: 0.5rem 0.75rem;
 }
 
 .booking-list p {
   margin: 0.25rem 0;
+}
+
+/* Less motion for people who asked for it in their device settings: nothing slides, shimmers or scales. */
+@media (prefers-reduced-motion: reduce) {
+  .page,
+  .skeleton {
+    animation: none;
+  }
+
+  button {
+    transition: none;
+  }
+
+  button:active:not(:disabled) {
+    transform: none;
+  }
 }
