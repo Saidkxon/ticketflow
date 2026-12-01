@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router';
 import { App } from './App';
 import { shouldRetry } from './api/retry';
 import { SessionProvider } from './auth/SessionContext';
+import '@fontsource-variable/inter/wght.css';
 import './styles.css';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: shouldRetry } } });
