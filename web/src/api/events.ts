@@ -14,12 +14,32 @@ export interface NearSearch {
   radiusKm: number;
 }
 
-export async function fetchEvents(page = 0, size = 20, near?: NearSearch): Promise<EventPage> {
+/** What the event list can be narrowed by. Every part is optional; the server answers 400 for a value it cannot use. */
+export interface EventFilters {
+  /** Part of the title, at most 100 characters. */
+  q?: string;
+  /** Events that start at or after this time (ISO 8601, UTC). */
+  from?: string;
+  /** Events that start before this time (ISO 8601, UTC). */
+  to?: string;
+  near?: NearSearch;
+}
+
+export async function fetchEvents(page = 0, size = 20, filters: EventFilters = {}): Promise<EventPage> {
   const query = new URLSearchParams({ page: String(page), size: String(size) });
-  if (near) {
-    query.set('nearLatitude', String(near.latitude));
-    query.set('nearLongitude', String(near.longitude));
-    query.set('radiusKm', String(near.radiusKm));
+  if (filters.q) {
+    query.set('q', filters.q);
+  }
+  if (filters.from) {
+    query.set('from', filters.from);
+  }
+  if (filters.to) {
+    query.set('to', filters.to);
+  }
+  if (filters.near) {
+    query.set('nearLatitude', String(filters.near.latitude));
+    query.set('nearLongitude', String(filters.near.longitude));
+    query.set('radiusKm', String(filters.near.radiusKm));
   }
   const response = await fetch(`/api/v1/events?${query}`);
   if (!response.ok) {

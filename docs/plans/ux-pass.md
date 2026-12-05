@@ -22,8 +22,8 @@
 
 | # | Pull request | Delivers |
 |---|---|---|
-| 31 | Foundation (in review) | Colors, sizes and font as CSS variables; header and the main links (bottom bar on a phone); the page-in motion and the gray placeholder shapes; reduced motion; icon and theme color. No page changes behavior |
-| 32 | Event list | Photo-ready cards, the filter chips, loading shapes. Photos are placeholders until PR 38 |
+| 31 | Foundation (merged, #89) | Colors, sizes and font as CSS variables; header and the main links (bottom bar on a phone); the page-in motion and the gray placeholder shapes; reduced motion; icon and theme color. No page changes behavior |
+| 32 | Event list (in review) | Search by title, the time filters (All, Today, This weekend, Next 7 days) next to Near me, cards with a photo block and the date on it, loading shapes. Photos are placeholders until PR 38 |
 | 33 | Event page and seat map | The seat map in the new look (free, yours, taken differ in lightness, not only color), the hold bar with the timer |
 | 34 | Payment, confirmed, My tickets | Checkout, the confirmed ticket, the list and the booking page in the new look |
 | 35 | Sign in, create account, policy | The new forms, the privacy policy page, the consent checkbox and its saved record in Identity |
@@ -31,6 +31,16 @@
 | 37 | Photos on the server | ADR for storage, upload in Catalog, checks and sizes, organizer form |
 | 38 | Photos and slideshow in the web | Photos in cards and on the event page, the slideshow |
 | 39 | Sign in with Google | ADR, Identity, the button, linking rules. Needs a Google Cloud project made by the instructor |
+
+## What the design shows that the API cannot give yet
+
+The phone design (approved 2026-12-01) draws three things on the event cards that no service delivers today. They are not faked; they wait for a decision and a small change in a service:
+
+| Shown in the design | Why it is missing | How it can come |
+|---|---|---|
+| "from 120 000 UZS" | The public event list has no price; the price tiers belong to Catalog's published layout | Catalog adds the lowest price and the currency to the event summary (a contract change and a small Java pull request) |
+| "Few seats left", "Sold out" | Seat counts belong to Booking; Catalog does not know them (ADR-0002 limits calls between services) | A decision on who combines them: Booking publishes a count that Catalog keeps, or the web asks Booking's public availability |
+| Category chips (Concerts, Theatre, Sport) | An event has no category | Catalog adds a category (organizer form, filter); until then the chips are the time filters, which are real |
 
 ## Known limits
 
