@@ -195,3 +195,140 @@ describe('EventList', () => {
     });
   });
 });
+
+describe('EventList search, time filters and cards', () => {
+  const concert = {
+    id: 'e1',
+    title: 'Spring Concert',
+    startsAt: '2026-12-12T14:00:00Z',
+    venueName: 'Main Hall',
+    city: 'Tashkent',
+  };
+  const page = (items: unknown[]) => ({ items, page: 0, size: 20, totalItems: items.length });
+
+  function stubFetch(handler: (url: URL) => unknown) {
+    const mock = vi.fn().mockImplementation((input: string) =>
+      Promise.resolve(
+        new Response(JSON.stringify(handler(new URL(input, 'http://localhost'))), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', mock);
+    return mock;
+  }
+
+  const lastUrl = (mock: ReturnType<typeof vi.fn>) => new URL(mock.mock.calls.at(-1)![0], 'http://localhost');
+
+  it('shows the place and keeps the title as the name of the link', async () => {
+    stubFetch(() => page([concert]));
+    renderList();
+
+    expect(await screen.findByRole('link', { name: 'Spring Concert' })).toHaveAttribute('href', '/events/e1');
+    expect(screen.getByText('Main Hall, Tashkent')).toBeInTheDocument();
+  });
+
+  it('shows gray shapes in the place of the cards while loading, and says so in words for a screen reader', () => {
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => {})));
+    const { container } = renderList();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading events');
+    expect(container.querySelectorAll('.skeleton').length).toBeGreaterThan(0);
+    expect(container.querySelector('ul[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('searches by title after the person stops typing, and not for every key', async () => {
+    const mock = stubFetch(() => page([concert]));
+    renderList();
+    await screen.findByText('Spring Concert');
+    const callsBefore = mock.mock.calls.length;
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'spr' } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '  spring ' } });
+    expect(mock.mock.calls.length).toBe(callsBefore);
+
+    await waitFor(() => expect(lastUrl(mock).searchParams.get('q')).toBe('spring'));
+    expect(mock.mock.calls.length).toBe(callsBefore + 1);
+  });
+
+  it('does not send a search for spaces only', async () => {
+    const mock = stubFetch(() => page([concert]));
+    renderList();
+    await screen.findByText('Spring Concert');
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '   ' } });
+    await new Promise((resolve) => setTimeout(resolve, 450));
+
+    expect(lastUrl(mock).searchParams.has('q')).toBe(false);
+  });
+
+  it('limits the search to 100 characters, which is what the server accepts', async () => {
+    stubFetch(() => page([concert]));
+    renderList();
+
+    expect(await screen.findByRole('searchbox')).toHaveAttribute('maxlength', '100');
+  });
+
+  it('asks for the events of today, and marks the chosen filter', async () => {
+    const mock = stubFetch(() => page([concert]));
+    renderList();
+    await screen.findByText('Spring Concert');
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+
+    await waitFor(() => expect(lastUrl(mock).searchParams.has('from')).toBe(true));
+    const url = lastUrl(mock);
+    expect(url.searchParams.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(new Date(url.searchParams.get('to')!).getTime()).toBeGreaterThan(new Date(url.searchParams.get('from')!).getTime());
+    expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('goes back to all events with the All chip', async () => {
+    const mock = stubFetch(() => page([concert]));
+    renderList();
+    await screen.findByText('Spring Concert');
+    fireEvent.click(screen.getByRole('button', { name: 'Next 7 days' }));
+    await waitFor(() => expect(lastUrl(mock).searchParams.has('from')).toBe(true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+
+    await waitFor(() => expect(lastUrl(mock).searchParams.has('from')).toBe(false));
+    expect(lastUrl(mock).searchParams.has('to')).toBe(false);
+  });
+
+  it('says that nothing matches, and clears the filters with one button', async () => {
+    const mock = stubFetch((url) => (url.searchParams.has('from') ? page([]) : page([concert])));
+    renderList();
+    await screen.findByText('Spring Concert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'This weekend' }));
+    expect(await screen.findByText(/No events match/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all events' }));
+    expect(await screen.findByText('Spring Concert')).toBeInTheDocument();
+    expect(lastUrl(mock).searchParams.has('from')).toBe(false);
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the list on the screen while the next answer is on its way', async () => {
+    let release: (value: Response) => void = () => {};
+    const mock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(page([concert])), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => (release = resolve)));
+    vi.stubGlobal('fetch', mock);
+    renderList();
+    await screen.findByText('Spring Concert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    await waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
+
+    expect(screen.getByText('Spring Concert')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Events' })).toHaveAttribute('aria-busy', 'true');
+    release(new Response(JSON.stringify(page([])), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    expect(await screen.findByText(/No events match/)).toBeInTheDocument();
+  });
+});
