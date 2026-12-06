@@ -129,6 +129,11 @@ describe('holding seats', () => {
     const panel = await screen.findByRole('region', { name: 'Your seats are held' });
     // expiresAt - serverTime = 10 minutes, whatever the clock of this device says.
     expect(within(panel).getByTestId('countdown').textContent).toMatch(/^(10:00|9:5\d)$/);
+    // The bar starts full (the share of the 10 minutes still left), and is decorative: role=timer above already
+    // carries the number to assistive tech.
+    const fill = panel.querySelector('.hold-timer-fill') as HTMLElement;
+    expect(fill.closest('.hold-timer')).toHaveAttribute('aria-hidden', 'true');
+    expect(Number.parseFloat(fill.style.width)).toBeGreaterThan(95);
     expect(within(panel).getAllByRole('listitem')).toHaveLength(2);
     expect(within(panel).getByTestId('total').textContent).toMatch(/^400[,.\s ]?000 UZS$/);
     expect(window.sessionStorage.getItem('ticketflow.selection.event-1')).toBeNull();

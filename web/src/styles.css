@@ -445,16 +445,37 @@ fieldset {
   box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
 }
 
-/* Event page and seat map (PR 13b). The look gets its own design pass later; this is plain and readable. */
+/* Event page (PR 33): the title and when/where sit in their own block above the map. */
+.event-head {
+  margin-bottom: 1rem;
+}
+
+.event-back a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.event-meta {
+  color: var(--muted);
+}
+
+/* Event page and seat map (PR 33 restyle of PR 13b). Available, chosen and taken seats differ in lightness as well
+   as color and pattern, so the map still reads without relying on hue alone (colorblind users, grayscale printing). */
 .seat-warning {
-  padding: 0.5rem 0.75rem;
-  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-  border-radius: 0.4rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--butter);
+  color: var(--butter-ink);
 }
 
 .seat-hint {
   font-size: 0.9rem;
-  opacity: 0.8;
+  color: var(--muted);
 }
 
 .seatmap-scroll {
@@ -462,7 +483,10 @@ fieldset {
   max-height: 70vh;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 0.4rem;
+  border-radius: var(--radius-m);
+  background: var(--soft);
+  padding: 0.5rem;
+  box-sizing: border-box;
 }
 
 .seatmap {
@@ -474,20 +498,27 @@ fieldset {
 }
 
 .seatmap text {
-  fill: currentColor;
+  fill: var(--ink);
   font-size: 11px;
   user-select: none;
 }
 
 .seatmap .section-title {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
+  fill: var(--ink);
 }
 
+.seatmap .row-label {
+  fill: var(--muted);
+}
+
+/* Available: the lightest fill, a plain outline — the highest-lightness state. */
 .seat rect {
-  stroke: currentColor;
+  stroke: var(--field-line);
   stroke-width: 1;
-  fill: transparent;
+  fill: var(--mint);
+  transition: fill var(--fast) var(--ease);
 }
 
 .seat {
@@ -500,8 +531,15 @@ fieldset {
   stroke-width: 3;
 }
 
+.seat:not(.seat-unavailable):hover rect {
+  fill: var(--white);
+  stroke: var(--green);
+}
+
+/* Chosen: the darkest fill, a thick colored outline — the lowest-lightness state, with white high-contrast text. */
 .seat-selected rect {
   fill: var(--green);
+  stroke: var(--green-dark);
   stroke-width: 3;
 }
 
@@ -510,22 +548,29 @@ fieldset {
   font-weight: 700;
 }
 
+/* Not available: a flat, washed-out mid-lightness fill plus a hatch pattern, so it reads as "taken" even if the
+   color itself is hard to tell apart from the others. */
 .seat-unavailable {
   cursor: not-allowed;
-  opacity: 0.7;
 }
 
 .seat-unavailable rect {
   fill: url(#seat-taken);
+  stroke: var(--line);
+}
+
+.seat-unavailable text {
+  fill: var(--muted);
 }
 
 .seat-taken-ground {
-  fill: color-mix(in srgb, currentColor 8%, transparent);
+  fill: var(--line);
 }
 
 .seat-taken-line {
-  stroke: color-mix(in srgb, currentColor 55%, transparent);
+  stroke: var(--muted);
   stroke-width: 2;
+  opacity: 0.6;
 }
 
 .seat-legend {
@@ -535,12 +580,27 @@ fieldset {
   padding: 0;
   margin: 0.75rem 0;
   list-style: none;
+  font-size: 0.9rem;
 }
 
 .seat-legend li {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+}
+
+.seat-legend rect {
+  stroke: var(--field-line);
+  stroke-width: 1;
+}
+
+.selection {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--white);
+  padding: 1rem;
+  box-sizing: border-box;
+  margin-top: 1rem;
 }
 
 .selection ul {
@@ -557,10 +617,37 @@ fieldset {
   opacity: 0.8;
 }
 
-/* Holding seats (PR 14). */
+/* Holding seats (PR 14, bar added in PR 33). */
+.hold {
+  background: var(--soft);
+  border-color: var(--line);
+}
+
 .hold [role='timer'] {
   font-size: 1.4rem;
   font-variant-numeric: tabular-nums;
+}
+
+.hold-timer {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.hold-timer-track {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--mint);
+  overflow: hidden;
+}
+
+.hold-timer-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green);
+  transition: width 500ms linear, background-color var(--fast) var(--ease);
+}
+
+.hold-timer-fill-low {
+  background: var(--danger);
 }
 
 /* Checkout (PR 28). */

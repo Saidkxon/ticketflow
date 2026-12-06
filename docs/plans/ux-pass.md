@@ -24,7 +24,7 @@
 |---|---|---|
 | 31 | Foundation (merged, #89) | Colors, sizes and font as CSS variables; header and the main links (bottom bar on a phone); the page-in motion and the gray placeholder shapes; reduced motion; icon and theme color. No page changes behavior |
 | 32 | Event list (in review) | Search by title, the time filters (All, Today, This weekend, Next 7 days) next to Near me, cards with a photo block and the date on it, loading shapes. Photos are placeholders until PR 38 |
-| 33 | Event page and seat map | The seat map in the new look (free, yours, taken differ in lightness, not only color), the hold bar with the timer |
+| 33 | Event page and seat map (in review) | The seat map in the new look (free, yours, taken differ in lightness, not only color), the hold bar with the timer |
 | 34 | Payment, confirmed, My tickets | Checkout, the confirmed ticket, the list and the booking page in the new look |
 | 35 | Sign in, create account, policy | The new forms, the privacy policy page, the consent checkbox and its saved record in Identity |
 | 36 | Delete account | ADR, Identity deletes the user and announces it, Booking and Notification forget the link, the account page |
