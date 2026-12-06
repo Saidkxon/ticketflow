@@ -65,15 +65,17 @@ function EventView({ eventId }: { eventId: string }) {
 
   return (
     <>
-      <p>
-        <Link to="/">← All events</Link>
-      </p>
-      <h1>{event.data.title}</h1>
-      <p>
-        <time dateTime={event.data.startsAt}>{dateFormat.format(new Date(event.data.startsAt))}</time>
-        <br />
-        {event.data.venueName}, {event.data.city}
-      </p>
+      <div className="event-head">
+        <p className="event-back">
+          <Link to="/">← All events</Link>
+        </p>
+        <h1>{event.data.title}</h1>
+        <p className="event-meta">
+          <time dateTime={event.data.startsAt}>{dateFormat.format(new Date(event.data.startsAt))}</time>
+          <br />
+          {event.data.venueName}, {event.data.city}
+        </p>
+      </div>
       <SeatPicker eventId={eventId} layout={layout.data} />
     </>
   );
