@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { ApiError } from '../api/problem';
 import { useSessionStore } from '../auth/SessionContext';
 import { formatCountdown } from '../seatmap/holdClock';
+import { HoldTimerBar } from '../seatmap/HoldTimerBar';
 import { useRemaining } from '../seatmap/useRemaining';
 import { BookingSummary } from './BookingSummary';
 import { CardForm } from './CardForm';
@@ -64,6 +65,7 @@ function Payable({ checkout }: { checkout: ReturnType<typeof useCheckout> }) {
   const left = useRemaining(hold);
   const processing = booking.status === 'PAYMENT_PENDING';
   const timeIsUp = !processing && left <= 0;
+  const low = left > 0 && left <= 60_000 && !processing;
   const { refresh } = checkout;
 
   // The hold ran out while the page was open: ask the server once, it knows (it has released the seats by now).
@@ -86,6 +88,7 @@ function Payable({ checkout }: { checkout: ReturnType<typeof useCheckout> }) {
       <p>
         {left > 0 ? 'Time left' : 'The time to pay is over'}: <strong role="timer" data-testid="countdown">{formatCountdown(left)}</strong>
       </p>
+      <HoldTimerBar id={booking.id} left={left} low={low} />
       <BookingSummary booking={booking} />
       {processing ? (
         <>

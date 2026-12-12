@@ -650,7 +650,7 @@ fieldset {
   background: var(--danger);
 }
 
-/* Checkout (PR 28). */
+/* Checkout (PR 28, restyled PR 34). */
 .button-link {
   display: inline-flex;
   align-items: center;
@@ -664,18 +664,74 @@ fieldset {
   text-decoration: none;
 }
 
+/* The seats and the price of a booking, wherever it is shown (checkout, the confirmed ticket, My tickets). */
+.booking-summary {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--white);
+  padding: 0.25rem 1rem;
+  margin: 1rem 0;
+}
+
+.booking-summary ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.booking-summary li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.booking-summary li:last-child {
+  border-bottom: 0;
+}
+
+.booking-summary-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  font-size: 1.1rem;
+}
+
+/* The test-card picker: each option is a tappable card, the chosen one picked out in green. */
 .test-cards {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.6rem;
 }
 
 .test-cards label {
   display: block;
+  padding: 0.75rem 0.9rem 0.75rem 2.6rem;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--white);
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+
+.test-cards label:has(:checked) {
+  border-color: var(--green);
+  background: var(--soft);
+}
+
+.test-cards input[type='radio'] {
+  position: absolute;
+  left: 0.9rem;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 .test-cards .hint {
   display: block;
-  margin-left: 1.6rem;
+  margin-top: 0.15rem;
 }
 
 .reference {
@@ -683,7 +739,69 @@ fieldset {
   word-break: break-all;
 }
 
-/* My tickets (PR 29). */
+/* The status chip used on My tickets, the booking page and the confirmed ticket. */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-badge-confirmed {
+  background: var(--mint);
+  color: var(--green-dark);
+}
+
+.status-badge-pending {
+  background: var(--butter);
+  color: var(--butter-ink);
+}
+
+.status-badge-ended {
+  background: var(--line);
+  color: var(--muted);
+}
+
+/* The booking reference shown as a ticket: a card with a dashed stub line, as on the confirmed-booking design. */
+.ticket-card {
+  border-radius: var(--radius-l);
+  background: var(--white);
+  box-shadow: 0 10px 30px rgb(20 35 27 / 10%);
+  margin: 1rem 0;
+  overflow: hidden;
+}
+
+.ticket-card-top {
+  padding: 1.1rem 1.25rem;
+}
+
+.ticket-card-stub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1.25rem 1.1rem;
+  border-top: 2px dashed var(--line);
+}
+
+.ticket-card-reference {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.ticket-card-reference .reference {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+
+/* My tickets (PR 29, restyled PR 34). */
 .booking-list {
   list-style: none;
   padding: 0;
@@ -693,12 +811,50 @@ fieldset {
 
 .booking-list li {
   border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-m);
+  padding: 0.9rem 1rem;
+  background: var(--white);
+  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+
+.booking-list li:hover {
+  border-color: var(--green);
+  box-shadow: 0 6px 18px rgb(20 35 27 / 8%);
 }
 
 .booking-list p {
-  margin: 0.25rem 0;
+  margin: 0.35rem 0;
+}
+
+.booking-list-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+}
+
+/* The outcome of a hold or a payment (PR 34): confirmed gets a ticket card (above), the other endings a plain card. */
+.outcome-head {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.75rem;
+}
+
+.outcome-head-good {
+  background: var(--green);
+  color: var(--white);
+}
+
+.outcome-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--soft);
+  padding: 1rem 1.25rem;
 }
 
 /* Less motion for people who asked for it in their device settings: nothing slides, shimmers or scales. */
