@@ -7,7 +7,7 @@ import { useSessionStore } from '../auth/SessionContext';
 import { BookingSummary } from '../checkout/BookingSummary';
 import { CancelBooking } from './CancelBooking';
 import { EventLabel } from './EventLabel';
-import { isOpen, statusLabel } from './status';
+import { isOpen, statusLabel, statusVariant } from './status';
 
 /** One booking of the signed-in customer: its status, event, seats and, for a paid one, the way to cancel (FR-16). */
 export function BookingPage() {
@@ -73,17 +73,24 @@ function BookingView({ bookingId }: { bookingId: string }) {
       <p>
         <EventLabel eventId={data.eventId} detail />
       </p>
-      <p>
-        Status: <strong data-testid="status">{statusLabel(data.status)}</strong>
-      </p>
-      <p>
-        <strong>Booking reference</strong>
-        {data.status === 'CONFIRMED' && ' (show it at the entrance)'}:
-        <br />
-        <span className="reference" data-testid="reference">
-          {data.id}
-        </span>
-      </p>
+      <div className="ticket-card">
+        <div className="ticket-card-top">
+          <p>
+            Status:{' '}
+            <strong data-testid="status" className={`status-badge status-badge-${statusVariant(data.status)}`}>
+              {statusLabel(data.status)}
+            </strong>
+          </p>
+        </div>
+        <div className="ticket-card-stub">
+          <div className="ticket-card-reference">
+            Booking reference{data.status === 'CONFIRMED' && ' (show it at the entrance)'}
+            <span className="reference" data-testid="reference">
+              {data.id}
+            </span>
+          </div>
+        </div>
+      </div>
       <BookingSummary booking={data} />
       <StatusActions booking={data} fetcher={fetcher} onChanged={changed} />
     </>

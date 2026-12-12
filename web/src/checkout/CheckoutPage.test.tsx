@@ -49,6 +49,21 @@ beforeEach(() => {
   server.pay = () => json(202, booking('PAYMENT_PENDING'));
   fetchMock = vi.fn().mockImplementation((input: string, init?: RequestInit) => {
     if (input.endsWith('/pay') && init?.method === 'POST') return Promise.resolve(server.pay());
+    // The confirmed ticket shows the event's title and venue (EventLabel), fetched from Catalog.
+    if (input === '/api/v1/events/event-1') {
+      return Promise.resolve(
+        json(200, {
+          id: 'event-1',
+          title: 'Spring Concert',
+          startsAt: '2026-12-01T18:00:00Z',
+          venueName: 'Main Hall',
+          city: 'Tashkent',
+          venueLatitude: null,
+          venueLongitude: null,
+          distanceKm: null,
+        }),
+      );
+    }
     return Promise.resolve(server.read());
   });
   vi.stubGlobal('fetch', fetchMock);

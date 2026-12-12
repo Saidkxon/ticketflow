@@ -5,7 +5,7 @@ import { listMyBookings, type Booking } from '../api/booking';
 import { useSessionStore } from '../auth/SessionContext';
 import { formatMoney } from '../money';
 import { EventLabel } from './EventLabel';
-import { statusLabel } from './status';
+import { statusLabel, statusVariant } from './status';
 
 const PAGE_SIZE = 20;
 
@@ -75,9 +75,14 @@ function BookingRow({ booking }: { booking: Booking }) {
         <strong>
           <EventLabel eventId={booking.eventId} />
         </strong>
-        <br />
-        <span data-testid="status">{statusLabel(booking.status)}</span> · {seats} ·{' '}
-        {formatMoney(booking.totalMinor, booking.currency)}
+      </p>
+      <p className="booking-list-meta">
+        <span data-testid="status" className={`status-badge status-badge-${statusVariant(booking.status)}`}>
+          {statusLabel(booking.status)}
+        </span>
+        <span>
+          {seats} · {formatMoney(booking.totalMinor, booking.currency)}
+        </span>
       </p>
       <p>
         <Link to={`/bookings/${encodeURIComponent(booking.id)}`}>Details</Link>

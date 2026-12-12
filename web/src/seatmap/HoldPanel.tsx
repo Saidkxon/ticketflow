@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { formatMoney } from '../money';
 import { formatCountdown, type ActiveHold } from './holdClock';
+import { HoldTimerBar } from './HoldTimerBar';
 import { useRemaining } from './useRemaining';
 
 interface Props {
@@ -22,18 +23,7 @@ export function HoldPanel({ hold, busy, onRelease, onExpired }: Props) {
   const paying = booking.status === 'PAYMENT_PENDING';
   const checkoutPath = `/bookings/${encodeURIComponent(booking.id)}/checkout`;
 
-  // The bar shows the same time left as the clock, as a share of what it started at (captured once per booking,
-  // from the first reading, so a re-render never resets it). It is decoration: role=timer above already announces
-  // the number to assistive tech, so the bar itself stays aria-hidden. Resetting state when a prop changes, by
-  // comparing during render, is the pattern React itself recommends over an effect for this (no extra render).
-  const [seenBookingId, setSeenBookingId] = useState(booking.id);
-  const [totalMs, setTotalMs] = useState(() => Math.max(left, 1));
-  if (booking.id !== seenBookingId) {
-    setSeenBookingId(booking.id);
-    setTotalMs(Math.max(left, 1));
-  }
   const low = left > 0 && left <= 60_000 && !paying;
-  const percentLeft = Math.max(0, Math.min(100, (left / totalMs) * 100));
 
   useEffect(() => {
     // A running payment may still end well after the deadline (ADR-0006, rule R6): the checkout page decides then.
@@ -49,14 +39,7 @@ export function HoldPanel({ hold, busy, onRelease, onExpired }: Props) {
       <p>
         Time left: <strong role="timer" data-testid="countdown">{formatCountdown(left)}</strong>
       </p>
-      <div className="hold-timer" aria-hidden="true">
-        <div className="hold-timer-track">
-          <div
-            className={low ? 'hold-timer-fill hold-timer-fill-low' : 'hold-timer-fill'}
-            style={{ width: `${percentLeft}%` }}
-          />
-        </div>
-      </div>
+      <HoldTimerBar id={booking.id} left={left} low={low} />
       {left <= 60_000 && left > 0 && !paying && <p role="status">Less than a minute left.</p>}
       <ul>
         {booking.seats.map((seat) => (
