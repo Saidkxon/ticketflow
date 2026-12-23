@@ -19,7 +19,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * The auth routes to the Identity service: only the four public POST paths are routed, and the
+ * The auth routes to the Identity service: all six public POST paths (register, login, refresh, logout and the two forgot-password paths of ADR-0016) are routed, and the
  * headers that carry the refresh cookie and its request-forgery protection pass through unchanged.
  */
 @SpringBootTest(
@@ -62,8 +62,8 @@ class AuthRoutingTest {
     }
 
     @Test
-    void forwardsTheFourAuthPaths() throws Exception {
-        for (String action : new String[] {"register", "login", "refresh", "logout"}) {
+    void forwardsTheSixAuthPaths() throws Exception {
+        for (String action : new String[] {"register", "login", "refresh", "logout", "password-reset-request", "password-reset-confirm"}) {
             receivedUri = null;
 
             HttpResponse<String> response = post("/api/v1/auth/" + action, "{}", "10.2.0.1");
