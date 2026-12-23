@@ -23,9 +23,10 @@ Every event is one JSON message, described by a JSON Schema file in this folder 
 | PaymentFailed | Payment | `payment.payment-failed` | [payment-failed.v1.schema.json](payment-failed.v1.schema.json) | `booking.payment.payment-failed` (Booking), with `.retry` and `.dlq` next to it |
 | RefundRequested | Booking | `booking.refund-requested` | [refund-requested.v1.schema.json](refund-requested.v1.schema.json) | `payment.booking.refund-requested` (Payment), with `.retry` and `.dlq` next to it. Booking sends it for a payment that cannot be confirmed (PR 24) and, from PR 25, when a confirmed booking is cancelled |
 | RefundSucceeded | Payment | `payment.refund-succeeded` | [refund-succeeded.v1.schema.json](refund-succeeded.v1.schema.json) | `booking.payment.refund-succeeded` (Booking), with `.retry` and `.dlq` next to it; `notification.payment.refund-succeeded` (Notification, PR 26), with `.retry` and `.dlq` next to it |
+| PasswordResetRequested | Identity | `identity.password-reset-requested` | [password-reset-requested.v1.schema.json](password-reset-requested.v1.schema.json) | `notification.identity.password-reset-requested` (Notification), with `.retry` and `.dlq` next to it. Identity's first event as a producer (ADR-0016); has no booking ID |
 
 A consumer names its queue `<consumer>.<routing key>`, and its retry and dead-letter queues by adding `.retry` and `.dlq`.
 
 Until a consumer's queue exists, a message waits in its producer's outbox (see "No queue yet" above). That was the case for `BookingExpired`, `BookingConfirmed` and `BookingCancelled` until Notification (PR 26) declared its queues: the rows stayed in Booking's outbox and are published now.
 
-Notification asks no one for the customer's address in these events and they carry none (they hold a user ID only; `RefundSucceeded` holds a booking ID only). It asks Identity for the address when it writes the mail, and it learns which customer owns a booking from the Booking events.
+Notification asks no one for the customer's address in these events and they carry none (they hold a user ID only; `RefundSucceeded` holds a booking ID only; `PasswordResetRequested` holds a user ID and a finished reset link, also no address). It asks Identity for the address when it writes the mail, and it learns which customer owns a booking from the Booking events.

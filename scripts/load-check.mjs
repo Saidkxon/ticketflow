@@ -184,7 +184,7 @@ async function main() {
   const customers = await inParallel(Array.from({ length: options.users }, (_, i) => i), 10, async (i) => {
     const address = `load-${stamp}-${i}@example.com`;
     const registered = await call('POST', '/api/v1/auth/register', {
-      body: { email: address, password: PASSWORD, displayName: `Load ${i}` },
+      body: { email: address, password: PASSWORD, displayName: `Load ${i}`, privacyAccepted: true },
       headers: authHeaders,
     });
     if (registered.status !== 201) fail(`customer ${i} could not register`, registered);

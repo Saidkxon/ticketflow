@@ -174,7 +174,7 @@ class CurrentUserTest extends AbstractPostgresIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
-                                + "\",\"displayName\":\"" + displayName + "\"}"))
+                                + "\",\"displayName\":\"" + displayName + "\",\"privacyAccepted\":true}"))
                 .andExpect(status().isCreated());
         return email;
     }

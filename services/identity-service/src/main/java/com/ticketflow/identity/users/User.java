@@ -38,6 +38,10 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** When the person ticked the privacy-policy checkbox on the registration form (UX pass PR 35). */
+    @Column(name = "privacy_accepted_at", nullable = false, updatable = false)
+    private Instant privacyAcceptedAt;
+
     /** Null until first saved; the database column then starts at 0 (optimistic locking). */
     @Version
     private Long version;
@@ -58,6 +62,7 @@ public class User {
         this.passwordHash = passwordHash;
         this.displayName = displayName;
         this.createdAt = Instant.now();
+        this.privacyAcceptedAt = this.createdAt;
         this.roles = EnumSet.noneOf(Role.class);
         this.roles.addAll(roles);
     }
@@ -80,6 +85,15 @@ public class User {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getPrivacyAcceptedAt() {
+        return privacyAcceptedAt;
+    }
+
+    /** Replaces the stored hash (ADR-0016: a successful password reset). Callers hash the new password first. */
+    public void changePassword(String newPasswordHash) {
+        this.passwordHash = newPasswordHash;
     }
 
     /** Replaces all roles. Callers decide the rules (for example, that CUSTOMER stays). */

@@ -17,7 +17,11 @@ export async function getConsent(fetcher: Fetcher): Promise<LocationConsent> {
   return (await response.json()) as LocationConsent;
 }
 
-/** textVersion is the version of the consent text the person was shown (see consentText.tsx). */
+/**
+ * textVersion is the version of the consent text the account last agreed to. The web app itself no longer calls
+ * this (ADR-0015, amended 2026-12-15: registering already grants FULL); kept for any future admin tooling and
+ * because the endpoint itself still exists server-side.
+ */
 export async function saveConsent(
   fetcher: Fetcher,
   level: LocationLevel,

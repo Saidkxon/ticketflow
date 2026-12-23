@@ -1039,3 +1039,87 @@ fieldset {
   justify-items: start;
   gap: 0.5rem;
 }
+
+/* Sign in and create account (PR 35). The form itself already looks right from the foundation (PR 31); this is the
+   extra shape around it: a subtitle, the consent box, and a submit button that fills the width like the rest of the
+   phone-first screens, instead of the generic "stop at the content" button. */
+.auth-page {
+  max-width: 24rem;
+}
+
+.auth-lead {
+  margin: 0 0 1.25rem;
+  color: var(--muted);
+}
+
+.auth-submit {
+  justify-self: stretch;
+  min-height: 56px;
+  font-size: 1.05rem;
+}
+
+.consent-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius-m);
+  background: var(--soft);
+  font-weight: 400;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.consent-box input {
+  margin-top: 0.15rem;
+}
+
+/* The privacy policy (PR 35). */
+.privacy-page {
+  max-width: 40rem;
+}
+
+.privacy-draft-notice {
+  display: inline-block;
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-s);
+  background: var(--butter);
+  color: var(--butter-ink);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.privacy-meta {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.privacy-page h2 {
+  margin-top: 1.75rem;
+}
+
+.privacy-page li {
+  margin-bottom: 0.5rem;
+  line-height: 1.5;
+}
+
+/* Location tracking as an account setting (ADR-0015, amended 2026-12-14). */
+.location-settings {
+  margin-top: 2rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-m);
+  background: var(--soft);
+}
+
+.location-settings h2 {
+  margin-top: 0;
+}
+
+.location-settings ul {
+  padding-left: 1.25rem;
+}
+
+.location-settings li {
+  margin-bottom: 0.5rem;
+  line-height: 1.5;
+}

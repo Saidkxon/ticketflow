@@ -1,5 +1,6 @@
 package com.ticketflow.identity.auth;
 
+import com.ticketflow.identity.location.LocationService;
 import com.ticketflow.identity.users.Role;
 import com.ticketflow.identity.users.User;
 import com.ticketflow.identity.users.UserRepository;
@@ -33,10 +34,12 @@ public class RegistrationService {
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
+    private final LocationService location;
 
-    public RegistrationService(UserRepository users, PasswordEncoder passwordEncoder) {
+    public RegistrationService(UserRepository users, PasswordEncoder passwordEncoder, LocationService location) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
+        this.location = location;
     }
 
     @Transactional
@@ -55,6 +58,9 @@ public class RegistrationService {
         } catch (DataIntegrityViolationException e) {
             throw new EmailAlreadyRegisteredException();
         }
+        // Accepting the privacy policy above IS the location consent now (ADR-0015, amended 2026-12-15):
+        // tracking starts immediately, in the same transaction, with no separate question later.
+        location.grantConsentAtRegistration(user.getId());
         return UserResponse.from(user);
     }
 
@@ -86,6 +92,10 @@ public class RegistrationService {
         } else if (displayName.length() > MAX_DISPLAY_NAME_LENGTH) {
             problems.add(new FieldProblem("displayName", "must be at most "
                     + MAX_DISPLAY_NAME_LENGTH + " characters"));
+        }
+
+        if (!Boolean.TRUE.equals(request.privacyAccepted())) {
+            problems.add(new FieldProblem("privacyAccepted", "must be accepted to create an account"));
         }
 
         if (!problems.isEmpty()) {

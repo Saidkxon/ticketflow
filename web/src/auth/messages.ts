@@ -12,6 +12,8 @@ export function messageForAuthError(error: unknown): string {
         return 'Too many attempts. Please wait a moment and try again.';
       case 'INVALID_REQUEST':
         return 'Please check the fields below.';
+      case 'INVALID_OR_EXPIRED_RESET_TOKEN':
+        return 'This reset link is invalid or has expired. Request a new one.';
       case 'UPSTREAM_UNAVAILABLE':
       case 'UPSTREAM_TIMEOUT':
         return 'The service is not answering right now. Please try again in a moment.';
@@ -26,6 +28,7 @@ const EXPLAINED_CODES = new Set([
   'EMAIL_ALREADY_REGISTERED',
   'RATE_LIMITED',
   'INVALID_REQUEST',
+  'INVALID_OR_EXPIRED_RESET_TOKEN',
   'UPSTREAM_UNAVAILABLE',
   'UPSTREAM_TIMEOUT',
 ]);

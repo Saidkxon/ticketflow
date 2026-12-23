@@ -96,6 +96,15 @@ public class SessionService {
                 .ifPresent(token -> tokens.revokeFamily(token.getFamilyId(), clock.instant()));
     }
 
+    /**
+     * Signs a user out everywhere: every family of every refresh token they hold is revoked (ADR-0016, used after a
+     * password reset succeeds). Safe to call for a user with no sessions at all.
+     */
+    @Transactional
+    public void revokeAll(UUID userId) {
+        tokens.revokeAllForUser(userId, clock.instant());
+    }
+
     private String store(UUID userId, UUID familyId, Instant now) {
         String value = RefreshTokens.newToken();
         tokens.save(new RefreshToken(userId, familyId, RefreshTokens.hash(value), now, now.plus(properties.ttl())));

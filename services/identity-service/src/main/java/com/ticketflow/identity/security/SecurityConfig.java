@@ -17,7 +17,10 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
 /**
  * Security rules of the Identity service (ADR-0004). Everything is closed unless listed here.
- * Public: registration, login, refresh, logout, the public keys and the service token endpoint (internal only). Everything else needs a valid access token.
+ * Public: registration, login, refresh, logout, the password-reset request/confirm endpoints (ADR-0016; each is
+ * safe without a token on its own merits — the request is enumeration-safe and the confirm stands on its own
+ * one-time token), the public keys and the service token endpoint (internal only). Everything else needs a valid
+ * access token.
  * Refresh and logout are open to the security chain because they stand on the refresh cookie, and are guarded separately (BrowserRequestGuard).
  */
 @Configuration(proxyBeanMethods = false)
@@ -57,7 +60,9 @@ class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
-                                "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+                                "/api/v1/auth/refresh", "/api/v1/auth/logout",
+                                "/api/v1/auth/password-reset-request", "/api/v1/auth/password-reset-confirm")
+                        .permitAll()
                         // Public keys; the gateway does not route this path (ADR-0004).
                         .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json").permitAll()
                         // Service tokens (ADR-0004, Part D): the secret in the body is the credential. The gateway does not

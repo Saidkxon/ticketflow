@@ -23,6 +23,7 @@ An ADR captures one significant decision: the context, the options we weighed, w
 | [0013](0013-api-gateway.md) | API gateway: technology, responsibilities and routing | Accepted |
 | [0014](0014-deployment-target.md) | Deployment target: one VPS with Docker Compose | Accepted |
 | [0015](0015-location-tracking.md) | Location tracking, consent and retention | Accepted |
+| [0016](0016-forgot-password.md) | Forgot password | Accepted |
 
 ## Suggested order for the remaining ADRs
 

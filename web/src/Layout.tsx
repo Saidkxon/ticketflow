@@ -81,7 +81,7 @@ export function Layout() {
       </header>
       <main>
         {session.status === 'signedIn' ? (
-          // One gate per signed-in user: the location question comes before any page (ADR-0015).
+          // One per signed-in user: sends positions in the background once they have opted in (ADR-0015).
           <LocationGate key={session.user.id}>{page}</LocationGate>
         ) : (
           page

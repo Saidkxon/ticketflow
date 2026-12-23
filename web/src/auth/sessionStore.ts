@@ -12,8 +12,11 @@ export interface SessionStore {
   /** Looks for a session at page load. Safe to call more than once: it runs one time. */
   restore(): Promise<void>;
   login(email: string, password: string): Promise<void>;
-  register(email: string, password: string, displayName: string): Promise<void>;
+  register(email: string, password: string, displayName: string, privacyAccepted: boolean): Promise<void>;
   logout(): Promise<void>;
+  /** Always resolves, even for an email with no account (ADR-0016): the backend answers 202 either way. */
+  requestPasswordReset(email: string): Promise<void>;
+  confirmPasswordReset(token: string, newPassword: string): Promise<void>;
   /** fetch with the access token; on a 401 it refreshes once and retries once. */
   authorizedFetch(input: string, init?: RequestInit): Promise<Response>;
 }
@@ -114,8 +117,8 @@ export function createSessionStore(api: AuthApi = authApi, refreshMarginSeconds 
       return restoring;
     },
     login,
-    async register(email, password, displayName) {
-      await api.register({ email, password, displayName });
+    async register(email, password, displayName, privacyAccepted) {
+      await api.register({ email, password, displayName, privacyAccepted });
       await login(email, password);
     },
     async logout() {
@@ -125,6 +128,12 @@ export function createSessionStore(api: AuthApi = authApi, refreshMarginSeconds 
         // The session ends here in any case; the server side expires by itself.
       }
       endSession();
+    },
+    async requestPasswordReset(email) {
+      await api.requestPasswordReset({ email });
+    },
+    async confirmPasswordReset(token, newPassword) {
+      await api.confirmPasswordReset({ token, newPassword });
     },
     async authorizedFetch(input, init) {
       if (accessToken === null) {

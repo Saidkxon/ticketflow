@@ -28,8 +28,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Receives the events that become mail (ADR-0006): {@code BookingConfirmed}, {@code BookingCancelled},
- * {@code BookingExpired} from Booking and {@code RefundSucceeded} from Payment, each from its own queue, and hands them
- * to {@link NotificationProcessor}.
+ * {@code BookingExpired} from Booking, {@code RefundSucceeded} from Payment, and {@code PasswordResetRequested} from
+ * Identity (ADR-0016), each from its own queue, and hands them to {@link NotificationProcessor}.
  *
  * <p>The message is acknowledged only after the handling is committed (ADR-0003 rule 3). A failure that may pass (Identity
  * or the mail server is down, the database is busy) rejects the message into the retry queue, which sends it back after a
@@ -57,12 +57,13 @@ public class NotificationListener {
     }
 
     @RabbitListener(queues = {"notification.booking.booking-confirmed", "notification.booking.booking-cancelled",
-            "notification.booking.booking-expired", "notification.payment.refund-succeeded"})
+            "notification.booking.booking-expired", "notification.payment.refund-succeeded",
+            "notification.identity.password-reset-requested"})
     public void onMessage(Message message) {
         String queue = message.getMessageProperties().getConsumerQueue();
         EventKind kind = EventKind.forQueue(queue).orElse(null);
         if (kind == null) {
-            // Cannot happen: the listener is bound to the four queues above. Do not loop on it.
+            // Cannot happen: the listener is bound to the five queues above. Do not loop on it.
             throw new AmqpRejectAndDontRequeueException("message from an unknown queue");
         }
         try {
@@ -97,6 +98,11 @@ public class NotificationListener {
             MDC.put(MDC_KEY, correlationId);
         }
         EventEnvelope.Data data = envelope.data();
+        if (kind == EventKind.PASSWORD_RESET_REQUESTED) {
+            processor.process(NotificationEvent.passwordResetRequested(envelope.eventId(), data.userId(),
+                    data.resetUrl()));
+            return;
+        }
         Long amount = kind == EventKind.REFUND_SUCCEEDED ? data.amountMinor() : data.totalMinor();
         processor.process(new NotificationEvent(envelope.eventId(), kind, data.bookingId(), data.userId(), amount,
                 data.currency(), data.reason(), seatsOf(data)));
@@ -128,8 +134,11 @@ public class NotificationListener {
             throw new InvalidMessageException("the message is not a " + kind.eventType() + " version " + EVENT_VERSION);
         }
         EventEnvelope.Data data = envelope.data();
-        if (envelope.eventId() == null || data == null || data.bookingId() == null) {
-            throw new InvalidMessageException("the message does not name an event and a booking");
+        if (envelope.eventId() == null || data == null) {
+            throw new InvalidMessageException("the message does not name an event");
+        }
+        if (kind.carriesBooking() && data.bookingId() == null) {
+            throw new InvalidMessageException("the message does not name a booking");
         }
         if (kind.carriesUser() && data.userId() == null) {
             throw new InvalidMessageException("the message does not name the customer");
@@ -140,6 +149,9 @@ public class NotificationListener {
         if ((kind == EventKind.BOOKING_CONFIRMED || kind == EventKind.BOOKING_CANCELLED)
                 && (data.totalMinor() == null || data.currency() == null)) {
             throw new InvalidMessageException("the booking does not give an amount and a currency");
+        }
+        if (kind == EventKind.PASSWORD_RESET_REQUESTED && (data.resetUrl() == null || data.resetUrl().isBlank())) {
+            throw new InvalidMessageException("the password-reset request does not give a link");
         }
         return envelope;
     }

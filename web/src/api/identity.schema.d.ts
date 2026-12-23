@@ -105,6 +105,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/password-reset-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a password-reset email
+         * @description Public, no token needed. Always answers 202, whether or not the email has an account, and
+         *     with no other timing or body difference, so this endpoint cannot be used to find out which
+         *     emails are registered (ADR-0016, same reasoning as the login slowdown, ADR-0004). A request
+         *     for an email that has one is throttled to one per 60 seconds; a repeat within that window
+         *     also answers 202 and does nothing further.
+         *
+         *     When the email has an account, Identity issues a single-use token (30 minutes) and sends a
+         *     `PasswordResetRequested` event; Notification mails a link built around that token.
+         */
+        post: operations["requestPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password-reset-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a new password with a reset token
+         * @description Public, no token needed. The token must be unused and less than 30 minutes old; an unknown,
+         *     already-used or expired token all give the same answer, so a caller cannot tell which it
+         *     was (ADR-0016). On success every other session for this user is revoked (every refresh-token
+         *     family), so every other signed-in browser or device is signed out too.
+         */
+        post: operations["confirmPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/me": {
         parameters: {
             query?: never;
@@ -178,17 +228,22 @@ export interface paths {
         };
         /**
          * The signed-in user's answer to the location question
-         * @description `level` is empty until the person answers. `needsAnswer` is true when there is no answer yet, or
-         *     it was given for an older consent text (`textVersion` differs from `currentTextVersion`): the web app
-         *     then shows the consent screen again (ADR-0015).
+         * @description Registering already grants FULL, so `level` is normally set from the account's first moment (ADR-0015,
+         *     amended 2026-12-15). `needsAnswer` is true only if the stored answer was given for an older consent text
+         *     (`textVersion` differs from `currentTextVersion`); the web app has no page where a person can answer again,
+         *     so `LocationGate` simply treats that account as not tracked until something re-grants it.
          */
         get: operations["getLocationConsent"];
         /**
-         * Save the answer (FULL, MINIMUM or OFF)
-         * @description FULL keeps position history 30 days, MINIMUM keeps it 5 days, OFF keeps nothing. Choosing OFF deletes the
-         *     whole history at once; choosing MINIMUM deletes points older than 5 days at once. `textVersion` is the
-         *     version of the consent text the person saw; if it is not the current one the answer is refused with 409
+         * Save the answer (FULL or OFF)
+         * @description FULL keeps position history 30 days, OFF keeps nothing; choosing OFF deletes the whole history at once.
+         *     `level` also accepts `MINIMUM` in the schema for older stored answers, but a new answer of `MINIMUM` is
+         *     refused with 400 (ADR-0015, 2026-12-13): an account that already has it keeps its 5-day retention until it
+         *     answers again. `textVersion` is the version of the consent text the person saw; if it is not the current one
+         *     the answer is refused with 409
          *     `CONSENT_TEXT_OUTDATED`. The request is naturally idempotent: the same answer twice leaves the same state.
+         *     Not called by the web app since 2026-12-15 (registering already grants FULL automatically); kept for any
+         *     future admin tooling and because it is a working, tested endpoint that was not asked to be removed.
          */
         put: operations["answerLocationConsent"];
         post?: never;
@@ -303,10 +358,28 @@ export interface components {
              */
             password: string;
             displayName: string;
+            /**
+             * @description Must be true. The checkbox on the registration form: the person agreed to the privacy
+             *     policy before the account was created. Identity records the moment this was true
+             *     (privacy_accepted_at); it is not returned by this or any other endpoint.
+             */
+            privacyAccepted: boolean;
         };
         LoginRequest: {
             email: string;
             password: string;
+        };
+        PasswordResetRequestRequest: {
+            email: string;
+        };
+        PasswordResetConfirmRequest: {
+            /** @description The token from the reset link's query string. Never logged or returned. */
+            token: string;
+            /**
+             * @description Same rule as registration: 10 to 72 characters, and at most 72 bytes in UTF-8. Never
+             *     logged and never returned.
+             */
+            newPassword: string;
         };
         TokenResponse: {
             /** @description Signed JWT. Keep it in memory only, never in localStorage (ADR-0004). */
@@ -668,6 +741,71 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    requestPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted. A mail is sent only if the email has an account. */
+            202: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    confirmPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed. Every other session for this user was revoked. */
+            200: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description Either the new password fails validation (code INVALID_REQUEST, with field errors), or
+             *     the token is unknown, already used, or expired (code INVALID_OR_EXPIRED_RESET_TOKEN).
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["Unavailable"];
         };

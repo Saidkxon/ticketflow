@@ -45,6 +45,11 @@ class MailComposer {
                             + "If you paid in the last moment, the money is paid back to you."), null, null);
             case REFUND_SUCCEEDED -> new Content("TicketFlow: your money is on its way back",
                     "Your money is on its way back", List.of(refundText(event.reason(), money)), null, null);
+            case PASSWORD_RESET_REQUESTED -> new Content("TicketFlow: reset your password", "Reset your password",
+                    List.of("We received a request to reset the password for your TicketFlow account.",
+                            "Use the link below within 30 minutes to choose a new password. "
+                                    + "If you did not ask for this, you can ignore this mail: your password stays the same."),
+                    null, null);
         };
     }
 
@@ -71,7 +76,12 @@ class MailComposer {
             seats.forEach(seat -> text.append("  - ").append(seat).append('\n'));
             text.append('\n');
         }
-        text.append("Booking reference: ").append(event.bookingId()).append('\n');
+        if (event.resetUrl() != null) {
+            text.append(event.resetUrl()).append("\n\n");
+        }
+        if (event.bookingId() != null) {
+            text.append("Booking reference: ").append(event.bookingId()).append('\n');
+        }
         if (content.closing() != null) {
             text.append(content.closing()).append('\n');
         }
@@ -103,10 +113,20 @@ class MailComposer {
             seats.forEach(seat -> page.append("<li>").append(escape(seat)).append("</li>\n"));
             page.append("</ul>\n");
         }
-        page.append("<p style=\"margin:16px 0 4px;font-size:14px;font-weight:600;\">Booking reference</p>\n")
-                .append("<p style=\"margin:0 0 12px;font-size:15px;font-family:Consolas,Menlo,monospace;")
-                .append("background:#f4f5f7;padding:8px 12px;border-radius:4px;word-break:break-all;\">")
-                .append(event.bookingId()).append("</p>\n");
+        if (event.resetUrl() != null) {
+            page.append("<p style=\"margin:0 0 20px;\"><a href=\"").append(escape(event.resetUrl()))
+                    .append("\" style=\"display:inline-block;background:#1f2933;color:#ffffff;")
+                    .append("text-decoration:none;font-size:15px;padding:10px 20px;border-radius:4px;\">")
+                    .append("Reset your password</a></p>\n")
+                    .append("<p style=\"margin:0 0 12px;font-size:13px;color:#52606d;word-break:break-all;\">")
+                    .append(escape(event.resetUrl())).append("</p>\n");
+        }
+        if (event.bookingId() != null) {
+            page.append("<p style=\"margin:16px 0 4px;font-size:14px;font-weight:600;\">Booking reference</p>\n")
+                    .append("<p style=\"margin:0 0 12px;font-size:15px;font-family:Consolas,Menlo,monospace;")
+                    .append("background:#f4f5f7;padding:8px 12px;border-radius:4px;word-break:break-all;\">")
+                    .append(event.bookingId()).append("</p>\n");
+        }
         if (content.closing() != null) {
             page.append("<p style=\"margin:0 0 12px;font-size:15px;line-height:1.5;\">")
                     .append(escape(content.closing())).append("</p>\n");

@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ticketflow.identity.AbstractPostgresIntegrationTest;
 import com.ticketflow.identity.web.CorrelationIdFilter;
 import jakarta.servlet.Filter;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -78,7 +79,39 @@ class RegistrationTest extends AbstractPostgresIntegrationTest {
                 .andExpect(jsonPath("$.createdAt").exists())
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.privacyAccepted").doesNotExist())
+                .andExpect(jsonPath("$.privacyAcceptedAt").doesNotExist())
                 .andExpect(content().string(not(containsString(PASSWORD))));
+    }
+
+    @Test
+    void recordsWhenThePrivacyPolicyWasAccepted() throws Exception {
+        String email = uniqueEmail();
+        Instant before = Instant.now();
+
+        mockMvc.perform(register(email, PASSWORD, "Katherine Johnson")).andExpect(status().isCreated());
+
+        Instant acceptedAt = jdbc.queryForObject(
+                "select privacy_accepted_at from users where email = ?", java.sql.Timestamp.class, email).toInstant();
+        assertThat(acceptedAt).isAfterOrEqualTo(before.minusSeconds(1));
+    }
+
+    @Test
+    void grantsLocationConsentAutomaticallyAtRegistration() throws Exception {
+        String email = uniqueEmail();
+
+        mockMvc.perform(register(email, PASSWORD, "Marie Curie")).andExpect(status().isCreated());
+
+        UUID userId = jdbc.queryForObject("select id from users where email = ?", UUID.class, email);
+        String level = jdbc.queryForObject(
+                "select level from location_consents where user_id = ?", String.class, userId);
+        assertThat(level).isEqualTo("FULL");
+    }
+
+    @Test
+    void rejectsRegistrationWithoutAcceptingThePrivacyPolicy() throws Exception {
+        assertInvalid(jsonWithConsent(uniqueEmail(), PASSWORD, "Name", null), "privacyAccepted");
+        assertInvalid(jsonWithConsent(uniqueEmail(), PASSWORD, "Name", false), "privacyAccepted");
     }
 
     @Test
@@ -149,7 +182,7 @@ class RegistrationTest extends AbstractPostgresIntegrationTest {
     void aCallerCannotChooseTheirOwnRole() throws Exception {
         String email = uniqueEmail();
         String body = "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
-                + "\",\"displayName\":\"Mallory\",\"roles\":[\"ADMIN\"]}";
+                + "\",\"displayName\":\"Mallory\",\"privacyAccepted\":true,\"roles\":[\"ADMIN\"]}";
 
         mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
@@ -217,8 +250,13 @@ class RegistrationTest extends AbstractPostgresIntegrationTest {
     }
 
     private static String json(String email, String password, String displayName) {
+        return jsonWithConsent(email, password, displayName, true);
+    }
+
+    private static String jsonWithConsent(String email, String password, String displayName, Boolean privacyAccepted) {
         return "{\"email\":" + quote(email) + ",\"password\":" + quote(password)
-                + ",\"displayName\":" + quote(displayName) + "}";
+                + ",\"displayName\":" + quote(displayName) + ",\"privacyAccepted\":"
+                + (privacyAccepted == null ? "null" : privacyAccepted) + "}";
     }
 
     private static String quote(String value) {
