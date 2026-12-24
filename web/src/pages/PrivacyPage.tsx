@@ -55,8 +55,10 @@ export function PrivacyPage() {
 
       <h2>Location in detail</h2>
       <p>
-        Creating an account and accepting this policy turns location tracking on; there is no separate question or
-        setting. We keep a trail of your positions for 30 days, then delete it. Administrators can see your name
+        Using TicketFlow requires continuous location tracking while the app is open. Creating an account and
+        accepting this policy turns it on; there is no separate question, no setting to turn it off, and no way to
+        use the app without it. If you do not want your location tracked this way, do not create an account or use
+        TicketFlow. We keep a trail of your positions for 30 days, then delete it. Administrators can see your name
         and position on a map.
       </p>
 
@@ -71,9 +73,10 @@ export function PrivacyPage() {
 
       <h2>Your choices</h2>
       <p>
-        You can see your details in your account, and delete your account there at any time. Deleting removes your
-        name, email, password, sign-in details and location data. You must first cancel bookings for events that
-        have not happened yet.
+        Location tracking is a condition of using TicketFlow, not a setting: there is no in-app way to keep your
+        account while turning it off. You can see your details in your account, and delete your account at any
+        time, which is also how you stop location tracking. Deleting removes your name, email, password, sign-in
+        details and location data. You must first cancel bookings for events that have not happened yet.
       </p>
 
       <h2>Contact</h2>
