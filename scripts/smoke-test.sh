@@ -123,7 +123,7 @@ fi
 # The cookie is sent by hand, because curl does not send a Secure cookie over plain http.
 ORIGIN="$WEB"
 email="smoke-$(date +%s)-$RANDOM@example.com"
-register_json="{\"email\":\"$email\",\"password\":\"smoke test password 1\",\"displayName\":\"Smoke Test\"}"
+register_json="{\"email\":\"$email\",\"password\":\"smoke test password 1\",\"displayName\":\"Smoke Test\",\"privacyAccepted\":true}"
 login_json="{\"email\":\"$email\",\"password\":\"smoke test password 1\"}"
 auth() { # path [extra curl args...]: POST to the auth API as the web app would, with headers shown
   path="$1"; shift
@@ -207,7 +207,7 @@ else
   COMPOSE_FILE="${COMPOSE_FILE:-$(dirname "$0")/../deploy/compose.yaml}"
   org_email="smoke-org-$(date +%s)-$RANDOM@example.com"
   org_password="smoke test password 1"
-  check "organizer: register" 201 "$(status_of "$(auth register -d "{\"email\":\"$org_email\",\"password\":\"$org_password\",\"displayName\":\"Smoke Organizer\"}")")"
+  check "organizer: register" 201 "$(status_of "$(auth register -d "{\"email\":\"$org_email\",\"password\":\"$org_password\",\"displayName\":\"Smoke Organizer\",\"privacyAccepted\":true}")")"
   org_login="$(auth login -d "{\"email\":\"$org_email\",\"password\":\"$org_password\"}")"
   check "organizer: login" 200 "$(status_of "$org_login")"
   org_first_token="$(printf '%s' "$org_login" | grep -o '"accessToken":"[^"]*"' | cut -d'"' -f4)"

@@ -154,11 +154,82 @@ describe('the sign in page', () => {
   });
 });
 
+describe('the forgot password page', () => {
+  it('has a link from the sign in page', async () => {
+    renderApp(fakeApi(), '/login');
+
+    expect(await screen.findByRole('link', { name: 'Forgot your password?' })).toHaveAttribute(
+      'href',
+      '/forgot-password',
+    );
+  });
+
+  it('always says the same thing, whether or not the email has an account', async () => {
+    const api = fakeApi();
+    renderApp(api, '/forgot-password');
+
+    await screen.findByRole('heading', { name: 'Forgot your password?' });
+    type('Email', 'ada@example.com');
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
+    expect(api.requestPasswordReset).toHaveBeenCalledWith({ email: 'ada@example.com' });
+  });
+
+  it('shows the reference when the request itself failed unexpectedly', async () => {
+    const api = fakeApi();
+    api.requestPasswordReset.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'ref-777'));
+    renderApp(api, '/forgot-password');
+
+    await screen.findByRole('heading', { name: 'Forgot your password?' });
+    type('Email', 'ada@example.com');
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
+    expect(screen.getByText(/Reference: ref-777/)).toBeInTheDocument();
+  });
+});
+
+describe('the reset password page', () => {
+  it('asks for a new link when the URL has no token', async () => {
+    renderApp(fakeApi(), '/reset-password');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This link is missing its token');
+    expect(screen.getByRole('link', { name: 'Request a new link' })).toHaveAttribute('href', '/forgot-password');
+  });
+
+  it('changes the password and tells the person they were signed out everywhere else', async () => {
+    const api = fakeApi();
+    renderApp(api, '/reset-password?token=abc123');
+
+    await screen.findByRole('heading', { name: 'Reset your password' });
+    type('New password', 'a brand new password');
+    fireEvent.click(screen.getByRole('button', { name: 'Set new password' }));
+
+    expect(await screen.findByRole('heading', { name: 'Password changed' })).toBeInTheDocument();
+    expect(api.confirmPasswordReset).toHaveBeenCalledWith({ token: 'abc123', newPassword: 'a brand new password' });
+  });
+
+  it('offers a new link when the token is invalid or expired', async () => {
+    const api = fakeApi();
+    api.confirmPasswordReset.mockRejectedValue(new ApiError(400, 'INVALID_OR_EXPIRED_RESET_TOKEN'));
+    renderApp(api, '/reset-password?token=stale');
+
+    await screen.findByRole('heading', { name: 'Reset your password' });
+    type('New password', 'a brand new password');
+    fireEvent.click(screen.getByRole('button', { name: 'Set new password' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This reset link is invalid or has expired');
+    expect(screen.getByRole('link', { name: 'Request a new link' })).toHaveAttribute('href', '/forgot-password');
+  });
+});
+
 describe('the registration page', () => {
   function fill() {
     type('Name', 'Ada Lovelace');
     type('Email', 'ada@example.com');
     type('Password', 'a long password');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Privacy Policy/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
   }
 
@@ -174,8 +245,25 @@ describe('the registration page', () => {
       email: 'ada@example.com',
       password: 'a long password',
       displayName: 'Ada Lovelace',
+      privacyAccepted: true,
     });
     expect(screen.getByRole('link', { name: ADA.displayName })).toBeInTheDocument();
+  });
+
+  it('will not submit until the privacy policy box is ticked, and links to the policy', async () => {
+    const api = fakeApi();
+    renderApp(api, '/register');
+
+    await screen.findByRole('heading', { name: 'Create an account' });
+    type('Name', 'Ada Lovelace');
+    type('Email', 'ada@example.com');
+    type('Password', 'a long password');
+    const submit = screen.getByRole('button', { name: 'Create account' });
+    expect(submit).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Privacy Policy' }));
+    expect(await screen.findByRole('heading', { name: 'Privacy policy' })).toBeInTheDocument();
+    expect(api.register).not.toHaveBeenCalled();
   });
 
   it('shows what the server did not accept next to the field', async () => {

@@ -29,7 +29,7 @@ class EventsFlowTest extends AbstractIntegrationTest {
 
     private static final List<String> DEAD_LETTER_QUEUES = List.of("notification.booking.booking-confirmed.dlq",
             "notification.booking.booking-cancelled.dlq", "notification.booking.booking-expired.dlq",
-            "notification.payment.refund-succeeded.dlq");
+            "notification.payment.refund-succeeded.dlq", "notification.identity.password-reset-requested.dlq");
 
     @Autowired
     private RabbitTemplate rabbit;
@@ -77,6 +77,13 @@ class EventsFlowTest extends AbstractIntegrationTest {
                 + "\"aggregateId\":\"" + booking + "\",\"data\":{\"bookingId\":\"" + booking + "\",\"eventId\":\""
                 + UUID.randomUUID() + "\",\"userId\":\"" + user + "\",\"paymentId\":\"" + UUID.randomUUID()
                 + "\",\"totalMinor\":15000,\"currency\":\"UZS\",\"seats\":[]}}";
+    }
+
+    private static String passwordResetEvent(UUID messageId, UUID user, String resetUrl) {
+        return "{\"eventId\":\"" + messageId + "\",\"eventType\":\"PasswordResetRequested\",\"eventVersion\":1,"
+                + "\"occurredAt\":\"2026-11-30T10:00:00Z\",\"producer\":\"identity-service\",\"correlationId\":null,"
+                + "\"aggregateId\":\"" + user + "\",\"data\":{\"userId\":\"" + user + "\",\"resetUrl\":\"" + resetUrl
+                + "\",\"expiresAt\":\"2026-11-30T10:30:00Z\"}}";
     }
 
     private static String refundEvent(UUID messageId, UUID booking) {
@@ -174,6 +181,32 @@ class EventsFlowTest extends AbstractIntegrationTest {
         publish("booking.booking-cancelled", bookingEvent("BookingCancelled", UUID.randomUUID(), booking, user));
 
         assertThat(eventually(30, () -> mailsTo(email) == 2)).isTrue();
+    }
+
+    @Test
+    void aPasswordResetRequestedEventBecomesAMailThroughTheBrokerWithNoBooking() {
+        String email = "reset-flow-" + UUID.randomUUID() + "@example.com";
+        UUID user = IdentityStandIn.user(email, "Reset");
+        String resetUrl = "http://localhost:18090/reset-password?token=flow-token";
+
+        publish("identity.password-reset-requested", passwordResetEvent(UUID.randomUUID(), user, resetUrl));
+
+        assertThat(eventually(30, () -> mailTo(email))).isTrue();
+        RecordingMailer.Sent mail = RecordingMailer.sent().stream().filter(sent -> sent.to().equals(email)).findFirst()
+                .orElseThrow();
+        assertThat(mail.text().subject()).isEqualTo("TicketFlow: reset your password");
+        assertThat(mail.text().body()).contains(resetUrl).doesNotContain("Booking reference");
+    }
+
+    @Test
+    void aPasswordResetRequestedEventWithoutALinkIsParkedAtOnce() {
+        publish("identity.password-reset-requested", "{\"eventId\":\"" + UUID.randomUUID()
+                + "\",\"eventType\":\"PasswordResetRequested\",\"eventVersion\":1,\"correlationId\":null,"
+                + "\"data\":{\"userId\":\"" + UUID.randomUUID() + "\"}}");
+
+        assertThat(eventually(30, () -> deadLetters("notification.identity.password-reset-requested.dlq") == 1))
+                .isTrue();
+        assertThat(RecordingMailer.sent()).isEmpty();
     }
 
     private long deadLetters(String queue) {

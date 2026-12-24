@@ -22,6 +22,18 @@ spring:
     deserialization:
       fail-on-unknown-properties: true
 
+  # The message broker (ADR-0016): Identity's first time as an event producer, for PasswordResetRequested.
+  # The password has no default, like the database password (NFR-7).
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:15673}
+    username: ${RABBITMQ_USER:ticketflow}
+    password: ${RABBITMQ_PASSWORD}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
 # Access tokens (ADR-0004). The signing keys are files in a directory (see deploy/README.md); there is
 # no default, so a missing key stops the service at startup instead of running with a wrong one.
 ticketflow:
@@ -48,9 +60,21 @@ ticketflow:
     # The first Admin (ADR-0004): the user with this email gets the ADMIN role at startup. See deploy/README.md.
     bootstrap:
       admin-email: ${IDENTITY_BOOTSTRAP_ADMIN_EMAIL:}
+    # Identity's own outbox relay publishes the events Identity writes (ADR-0003, ADR-0016).
+    # Other defaults: OutboxProperties.
+    outbox:
+      interval: PT1S
+    # Forgot password (ADR-0016). The link in the email is built here, not in Notification, so no
+    # event carries the web app's base URL (see contracts/events/README.md on keeping PII and URLs
+    # out of events where possible, and ADR-0016 for why this one still needs a link). Other
+    # defaults: PasswordResetProperties (30 minute token TTL, 60 second per-email request cooldown).
+    auth:
+      password-reset:
+        web-base-url: ${IDENTITY_PASSWORD_RESET_WEB_BASE_URL:http://localhost:18090}
     # Location tracking (ADR-0015). Raise consent-text-version when the consent text in the web app changes.
+    # Version 2 (2026-12-13): the Minimum level was removed; everyone is asked again and sees Full only.
     location:
-      consent-text-version: 1
+      consent-text-version: 2
       full-retention: 30d
       minimum-retention: 5d
       min-interval: 30s
@@ -79,6 +103,9 @@ management:
       group:
         readiness:
           include: readinessState,db
+  health:
+    rabbit:
+      enabled: false
 
 logging:
   pattern:

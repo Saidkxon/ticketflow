@@ -32,7 +32,7 @@ class MigrationTest extends AbstractPostgresIntegrationTest {
                 String.class);
 
         assertThat(columns).containsExactly(
-                "id", "email", "password_hash", "display_name", "created_at", "version");
+                "id", "email", "password_hash", "display_name", "created_at", "version", "privacy_accepted_at");
     }
 
     @Test
@@ -66,7 +66,8 @@ class MigrationTest extends AbstractPostgresIntegrationTest {
 
     private UUID insertUser(String email) {
         UUID id = UUID.randomUUID();
-        jdbc.update("insert into users (id, email, password_hash, display_name) values (?, ?, 'x', 'Test')",
+        jdbc.update("insert into users (id, email, password_hash, display_name, privacy_accepted_at) "
+                        + "values (?, ?, 'x', 'Test', now())",
                 id, email);
         return id;
     }

@@ -2,6 +2,7 @@ package com.ticketflow.identity.web;
 
 import com.ticketflow.identity.auth.EmailAlreadyRegisteredException;
 import com.ticketflow.identity.auth.InvalidCredentialsException;
+import com.ticketflow.identity.auth.InvalidOrExpiredResetTokenException;
 import com.ticketflow.identity.auth.TooManyAttemptsException;
 import com.ticketflow.identity.location.ConsentTextOutdatedException;
 import com.ticketflow.identity.location.LocationConsentRequiredException;
@@ -76,6 +77,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setTitle("Invalid credentials");
         enrich(problem, "INVALID_CREDENTIALS");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
+    }
+
+    @ExceptionHandler(InvalidOrExpiredResetTokenException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidOrExpiredResetToken(InvalidOrExpiredResetTokenException ex) {
+        // One answer for unknown, already-used and expired (ADR-0016), the same idea as INVALID_CREDENTIALS.
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST, "This reset link is invalid or has expired. Request a new one.");
+        problem.setTitle("Invalid or expired reset token");
+        enrich(problem, "INVALID_OR_EXPIRED_RESET_TOKEN");
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
     }
 
     @ExceptionHandler(InvalidClientException.class)

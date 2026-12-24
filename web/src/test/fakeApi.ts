@@ -23,6 +23,8 @@ export function fakeApi(): FakeApi {
     refresh: vi.fn<AuthApi['refresh']>().mockRejectedValue(new Error('no session')),
     logout: vi.fn<AuthApi['logout']>().mockResolvedValue(undefined),
     fetchMe: vi.fn<AuthApi['fetchMe']>().mockResolvedValue(ADA),
+    requestPasswordReset: vi.fn<AuthApi['requestPasswordReset']>().mockResolvedValue(undefined),
+    confirmPasswordReset: vi.fn<AuthApi['confirmPasswordReset']>().mockResolvedValue(undefined),
   };
   return api;
 }

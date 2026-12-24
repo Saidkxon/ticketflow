@@ -92,12 +92,13 @@ describe('login, register and logout', () => {
   it('registers and then signs in', async () => {
     const { api, store } = await signedOutStore();
 
-    await store.register('ada@example.com', 'a long password', 'Ada Lovelace');
+    await store.register('ada@example.com', 'a long password', 'Ada Lovelace', true);
 
     expect(api.register).toHaveBeenCalledWith({
       email: 'ada@example.com',
       password: 'a long password',
       displayName: 'Ada Lovelace',
+      privacyAccepted: true,
     });
     expect(api.login).toHaveBeenCalledTimes(1);
     expect(store.getState().status).toBe('signedIn');
@@ -107,7 +108,7 @@ describe('login, register and logout', () => {
     const { api, store } = await signedOutStore();
     api.register.mockRejectedValue(new ApiError(409, 'EMAIL_ALREADY_REGISTERED'));
 
-    await expect(store.register('ada@example.com', 'a long password', 'Ada')).rejects.toBeInstanceOf(ApiError);
+    await expect(store.register('ada@example.com', 'a long password', 'Ada', true)).rejects.toBeInstanceOf(ApiError);
 
     expect(api.login).not.toHaveBeenCalled();
   });

@@ -47,12 +47,29 @@ public class LocationService {
                 .orElseGet(() -> new ConsentResponse(null, null, null, properties.consentTextVersion(), true));
     }
 
-    /** Saves the answer. OFF deletes the whole history; MINIMUM deletes points older than its shorter retention. */
+    /**
+     * Grants FULL consent the moment an account is created (ADR-0015, amended 2026-12-15): accepting the privacy
+     * policy at registration is the consent, so tracking starts right away and nothing asks again afterward. Called
+     * from {@code RegistrationService} inside the same transaction as creating the user.
+     */
+    @Transactional
+    public void grantConsentAtRegistration(UUID userId) {
+        repository.saveConsent(userId, LocationLevel.FULL, properties.consentTextVersion(), clock.instant());
+    }
+
+    /**
+     * Saves the answer. OFF deletes the whole history. Minimum was removed as a choice (ADR-0015, 2026-12-13):
+     * an account that picked it earlier keeps its 5-day retention (see {@link #deleteExpired()}) until it answers
+     * again, but a new answer may only be FULL or OFF. Kept for completeness (and any future admin tooling); the
+     * web app no longer calls it (ADR-0015, 2026-12-15).
+     */
     @Transactional
     public ConsentResponse answer(UUID userId, ConsentRequest request) {
         List<FieldProblem> problems = new ArrayList<>();
         if (request == null || request.level() == null) {
-            problems.add(new FieldProblem("level", "is required (FULL, MINIMUM or OFF)"));
+            problems.add(new FieldProblem("level", "is required (FULL or OFF)"));
+        } else if (request.level() == LocationLevel.MINIMUM) {
+            problems.add(new FieldProblem("level", "Minimum is no longer offered; choose FULL or OFF"));
         }
         if (request == null || request.textVersion() == null) {
             problems.add(new FieldProblem("textVersion", "is required"));
@@ -66,12 +83,7 @@ public class LocationService {
         Instant now = clock.instant();
         LocationLevel level = request.level();
         repository.saveConsent(userId, level, request.textVersion(), now);
-        int deleted = 0;
-        if (level == LocationLevel.OFF) {
-            deleted = repository.deleteAllPositions(userId);
-        } else if (level == LocationLevel.MINIMUM) {
-            deleted = repository.deletePositionsBefore(userId, now.minus(properties.minimumRetention()));
-        }
+        int deleted = level == LocationLevel.OFF ? repository.deleteAllPositions(userId) : 0;
         log.info("location consent userId={} level={} deletedPoints={}", userId, level, deleted);
         return consentOf(userId);
     }

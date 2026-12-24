@@ -36,9 +36,9 @@ Pages: `/login`, `/register`, and `/account` (only for a signed-in user; anybody
 
 ## Location question
 
-After registration and every login the app shows the location question (ADR-0015) before any page. The person must choose **Full** (history kept 30 days) or **Minimum** (5 days); there is no "No", and the browser must allow location access as well, otherwise the app stays blocked behind an explanation with a "Try again" button. The account page switches between Full and Minimum. While the app is open and permitted, `src/location/usePositionSender.ts` sends a point when the person has moved about 200 m and a minute has passed since the last one.
+Location tracking starts automatically when an account is created: accepting the privacy policy on the register form is the consent itself (ADR-0015, amended 2026-12-15), so there is no separate question, screen or account-page setting. While the browser allows it, `src/location/usePositionSender.ts` sends a point when the person has moved about 200 m and a minute has passed since the last one; nothing in the app is ever blocked waiting for the browser's permission prompt (`src/location/LocationGate.tsx`).
 
-The one switch that brings a "Not now" link back is the build setting `VITE_LOCATION_ALLOW_NOT_NOW=true` (default `false`; `src/location/config.ts`). With `npm run dev`, put it in `web/.env.local`. For the containers, put it in `deploy/.env` and rebuild the web image. The consent text and its version are in `src/location/consentText.tsx`; raise the version there and in Identity's `ticketflow.identity.location.consent-text-version` together to ask everybody again. Browsers only offer location on `https://` addresses and on `localhost`.
+The consent text version Identity expects is `ticketflow.identity.location.consent-text-version` (raising it pauses tracking for accounts that registered under an older version, since there is currently no page where they could confirm again — a known gap, see ADR-0015's 2026-12-15 note). Browsers only offer location on `https://` addresses and on `localhost`.
 
 ## Administrator map
 

@@ -52,6 +52,9 @@ class LocationTest extends AbstractPostgresIntegrationTest {
     @Autowired
     private LocationService service;
 
+    @Autowired
+    private LocationProperties properties;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -89,14 +92,16 @@ class LocationTest extends AbstractPostgresIntegrationTest {
     // ---- consent
 
     @Test
-    void aNewUserHasNotAnswered() throws Exception {
+    void aNewUserIsAlreadyTrackedByAcceptingThePrivacyPolicyAtRegistration() throws Exception {
+        // ADR-0015, amended 2026-12-15: accepting the privacy policy at registration is the consent itself,
+        // so a fresh account starts at FULL with nothing left to answer.
         String token = login(register());
 
         mockMvc.perform(get("/api/v1/location/consent").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.level").doesNotExist())
-                .andExpect(jsonPath("$.needsAnswer").value(true))
-                .andExpect(jsonPath("$.currentTextVersion").value(1));
+                .andExpect(jsonPath("$.level").value("FULL"))
+                .andExpect(jsonPath("$.needsAnswer").value(false))
+                .andExpect(jsonPath("$.currentTextVersion").value(properties.consentTextVersion()));
     }
 
     @Test
@@ -104,15 +109,15 @@ class LocationTest extends AbstractPostgresIntegrationTest {
         String email = register();
         String token = login(email);
 
-        answer(token, "FULL", 1)
+        answer(token, "FULL")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.level").value("FULL"))
-                .andExpect(jsonPath("$.textVersion").value(1))
+                .andExpect(jsonPath("$.textVersion").value(properties.consentTextVersion()))
                 .andExpect(jsonPath("$.needsAnswer").value(false));
 
         assertThat(jdbc.queryForObject("select level from location_consents where user_id = ?",
                 String.class, idOf(email))).isEqualTo("FULL");
-        answer(token, "OFF", 1).andExpect(status().isOk()).andExpect(jsonPath("$.level").value("OFF"));
+        answer(token, "OFF").andExpect(status().isOk()).andExpect(jsonPath("$.level").value("OFF"));
         assertThat(jdbc.queryForObject("select count(*) from location_consents where user_id = ?",
                 Integer.class, idOf(email))).isEqualTo(1);
     }
@@ -143,27 +148,24 @@ class LocationTest extends AbstractPostgresIntegrationTest {
         String email = register();
         String token = login(email);
         UUID id = idOf(email);
-        answer(token, "FULL", 1).andExpect(status().isOk());
+        answer(token, "FULL").andExpect(status().isOk());
         insertPoint(id, Instant.now().minus(2, ChronoUnit.DAYS));
         insertPoint(id, Instant.now().minus(1, ChronoUnit.HOURS));
 
-        answer(token, "OFF", 1).andExpect(status().isOk());
+        answer(token, "OFF").andExpect(status().isOk());
 
         assertThat(pointCount(id)).isZero();
     }
 
     @Test
-    void switchingFromFullToMinimumDeletesPointsOlderThanFiveDays() throws Exception {
-        String email = register();
-        String token = login(email);
-        UUID id = idOf(email);
-        answer(token, "FULL", 1).andExpect(status().isOk());
-        insertPoint(id, Instant.now().minus(6, ChronoUnit.DAYS));
-        insertPoint(id, Instant.now().minus(1, ChronoUnit.DAYS));
+    void rejectsMinimumAsANewAnswer() throws Exception {
+        // The Minimum level was removed (ADR-0015, 2026-12-13): existing Minimum accounts keep their shorter
+        // retention until they answer again, but nobody can choose it from here on.
+        String token = login(register());
 
-        answer(token, "MINIMUM", 1).andExpect(status().isOk());
-
-        assertThat(pointCount(id)).isEqualTo(1);
+        answer(token, "MINIMUM")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("level"));
     }
 
     // ---- positions
@@ -173,10 +175,10 @@ class LocationTest extends AbstractPostgresIntegrationTest {
         String email = register();
         String token = login(email);
 
-        sendPoint(token, 41.31, 69.28, 12.0, Instant.now())
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("LOCATION_CONSENT_REQUIRED"));
-        answer(token, "OFF", 1).andExpect(status().isOk());
+        // Registering already grants FULL consent (ADR-0015, amended 2026-12-15), so a fresh account can send
+        // a point right away; only an explicit OFF blocks it.
+        sendPoint(token, 41.31, 69.28, 12.0, Instant.now()).andExpect(status().isCreated());
+        answer(token, "OFF").andExpect(status().isOk());
         sendPoint(token, 41.31, 69.28, 12.0, Instant.now())
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("LOCATION_CONSENT_REQUIRED"));
@@ -188,8 +190,11 @@ class LocationTest extends AbstractPostgresIntegrationTest {
     void anAnswerForAnotherTextVersionStopsTracking() throws Exception {
         String email = register();
         String token = login(email);
-        jdbc.update("insert into location_consents (user_id, level, text_version, decided_at) values (?, 'FULL', 2, now())",
-                idOf(email));
+        // A version guaranteed to differ from the current one, whatever it is set to. Registering already left a
+        // FULL row at the current version (ADR-0015, amended 2026-12-15), so this overwrites it, on conflict.
+        jdbc.update("insert into location_consents (user_id, level, text_version, decided_at) values (?, 'FULL', ?, now()) "
+                + "on conflict (user_id) do update set text_version = excluded.text_version, decided_at = excluded.decided_at",
+                idOf(email), properties.consentTextVersion() + 1);
 
         sendPoint(token, 41.31, 69.28, 12.0, Instant.now()).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/location/consent").header("Authorization", bearer(token)))
@@ -201,7 +206,7 @@ class LocationTest extends AbstractPostgresIntegrationTest {
     void pointsCloserThanThirtySecondsAreIgnored() throws Exception {
         String email = register();
         String token = login(email);
-        answer(token, "MINIMUM", 1).andExpect(status().isOk());
+        answer(token, "FULL").andExpect(status().isOk());
         Instant base = Instant.now().minusSeconds(600);
 
         sendPoint(token, 41.31, 69.28, 12.0, base).andExpect(status().isCreated());
@@ -216,7 +221,7 @@ class LocationTest extends AbstractPostgresIntegrationTest {
     void invalidPointsAre400AndNothingIsStored() throws Exception {
         String email = register();
         String token = login(email);
-        answer(token, "FULL", 1).andExpect(status().isOk());
+        answer(token, "FULL").andExpect(status().isOk());
         Instant now = Instant.now();
 
         sendPoint(token, 91.0, 69.28, 12.0, now).andExpect(status().isBadRequest())
@@ -243,8 +248,8 @@ class LocationTest extends AbstractPostgresIntegrationTest {
         String minimumEmail = register();
         UUID full = idOf(fullEmail);
         UUID minimum = idOf(minimumEmail);
-        answer(login(fullEmail), "FULL", 1).andExpect(status().isOk());
-        answer(login(minimumEmail), "MINIMUM", 1).andExpect(status().isOk());
+        answer(login(fullEmail), "FULL").andExpect(status().isOk());
+        insertLegacyMinimumConsent(minimum);
         insertPoint(full, Instant.now().minus(31, ChronoUnit.DAYS));
         insertPoint(full, Instant.now().minus(29, ChronoUnit.DAYS));
         insertPoint(minimum, Instant.now().minus(6, ChronoUnit.DAYS));
@@ -261,7 +266,10 @@ class LocationTest extends AbstractPostgresIntegrationTest {
 
     @Test
     void retentionAlsoRemovesPointsOfUsersWhoAreNotTracked() throws Exception {
-        UUID id = idOf(register());
+        String email = register();
+        UUID id = idOf(email);
+        answer(login(email), "OFF").andExpect(status().isOk());
+        // OFF already deletes current points (tested elsewhere); insert directly to simulate one that survived.
         insertPoint(id, Instant.now().minus(1, ChronoUnit.HOURS));
 
         service.deleteExpired();
@@ -281,9 +289,9 @@ class LocationTest extends AbstractPostgresIntegrationTest {
         UUID full = idOf(fullEmail);
         UUID minimum = idOf(minimumEmail);
         UUID off = idOf(offEmail);
-        answer(login(fullEmail), "FULL", 1).andExpect(status().isOk());
-        answer(login(minimumEmail), "MINIMUM", 1).andExpect(status().isOk());
-        answer(login(offEmail), "OFF", 1).andExpect(status().isOk());
+        answer(login(fullEmail), "FULL").andExpect(status().isOk());
+        insertLegacyMinimumConsent(minimum);
+        answer(login(offEmail), "OFF").andExpect(status().isOk());
         insertPoint(full, Instant.now().minus(2, ChronoUnit.HOURS), 41.0, 69.0);
         insertPoint(full, Instant.now().minus(1, ChronoUnit.HOURS), 41.5, 69.5);
         insertPoint(minimum, Instant.now().minus(1, ChronoUnit.HOURS), 42.0, 70.0);
@@ -314,7 +322,7 @@ class LocationTest extends AbstractPostgresIntegrationTest {
         String adminToken = login(adminEmail);
         String email = register();
         UUID id = idOf(email);
-        answer(login(email), "FULL", 1).andExpect(status().isOk());
+        answer(login(email), "FULL").andExpect(status().isOk());
         insertPoint(id, Instant.now().minus(3, ChronoUnit.HOURS), 41.0, 69.0);
         insertPoint(id, Instant.now().minus(2, ChronoUnit.HOURS), 41.1, 69.1);
         insertPoint(id, Instant.now().minus(1, ChronoUnit.HOURS), 41.2, 69.2);
@@ -339,13 +347,13 @@ class LocationTest extends AbstractPostgresIntegrationTest {
 
     @Test
     void historyOfAnUnknownUserOrOfSomeoneWhoSaidNoIs404AndNotLogged() throws Exception {
+        // "Never answered" no longer exists (ADR-0015, amended 2026-12-15): registering is the answer.
         String adminEmail = registerAdmin();
         String adminToken = login(adminEmail);
         String offEmail = register();
-        answer(login(offEmail), "OFF", 1).andExpect(status().isOk());
-        String neverAsked = register();
+        answer(login(offEmail), "OFF").andExpect(status().isOk());
 
-        for (UUID id : new UUID[] {UUID.randomUUID(), idOf(offEmail), idOf(neverAsked)}) {
+        for (UUID id : new UUID[] {UUID.randomUUID(), idOf(offEmail)}) {
             mockMvc.perform(get("/api/v1/admin/location/users/" + id + "/history")
                             .header("Authorization", bearer(adminToken)))
                     .andExpect(status().isNotFound())
@@ -380,7 +388,7 @@ class LocationTest extends AbstractPostgresIntegrationTest {
         String adminToken = login(adminEmail);
         String email = register();
         UUID id = idOf(email);
-        answer(login(email), "FULL", 1).andExpect(status().isOk());
+        answer(login(email), "FULL").andExpect(status().isOk());
         insertPoint(id, Instant.now().minus(1, ChronoUnit.HOURS));
         mockMvc.perform(get("/api/v1/admin/location/users/" + id + "/history")
                 .header("Authorization", bearer(adminToken))).andExpect(status().isOk());
@@ -417,6 +425,11 @@ class LocationTest extends AbstractPostgresIntegrationTest {
         return "Bearer " + token;
     }
 
+    /** Answers with the current consent text version (what a real client always sends). */
+    private ResultActions answer(String token, String level) throws Exception {
+        return answer(token, level, properties.consentTextVersion());
+    }
+
     private ResultActions answer(String token, String level, int textVersion) throws Exception {
         return mockMvc.perform(put("/api/v1/location/consent").header("Authorization", bearer(token))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -429,6 +442,18 @@ class LocationTest extends AbstractPostgresIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"latitude\":" + lat + ",\"longitude\":" + lng + ",\"accuracyMeters\":" + accuracy
                         + ",\"recordedAt\":\"" + at + "\"}"));
+    }
+
+    /**
+     * Simulates an account that chose Minimum before that level was removed from the API (ADR-0015, 2026-12-13).
+     * Registering already leaves a FULL row at the current text version (ADR-0015, amended 2026-12-15), so this
+     * overwrites it, on conflict.
+     */
+    private void insertLegacyMinimumConsent(UUID userId) {
+        jdbc.update("insert into location_consents (user_id, level, text_version, decided_at) "
+                + "values (?, 'MINIMUM', 1, now()) "
+                + "on conflict (user_id) do update set level = excluded.level, text_version = excluded.text_version, "
+                + "decided_at = excluded.decided_at", userId);
     }
 
     private void insertPoint(UUID userId, Instant recordedAt) {
@@ -450,7 +475,7 @@ class LocationTest extends AbstractPostgresIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
-                                + "\",\"displayName\":\"Test User\"}"))
+                                + "\",\"displayName\":\"Test User\",\"privacyAccepted\":true}"))
                 .andExpect(status().isCreated());
         return email;
     }

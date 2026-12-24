@@ -31,9 +31,9 @@ export function LoginPage() {
   }
 
   return (
-    <>
+    <div className="auth-page">
       <h1>Sign in</h1>
-      <form onSubmit={(event) => void submit(event)}>
+      <form className="auth-form" onSubmit={(event) => void submit(event)}>
         <label>
           Email
           <input
@@ -58,6 +58,9 @@ export function LoginPage() {
             onChange={(event) => setPassword(event.target.value)}
           />
         </label>
+        <p>
+          <Link to="/forgot-password">Forgot your password?</Link>
+        </p>
         {error !== null && (
           <div role="alert">
             <p>{messageForAuthError(error)}</p>
@@ -68,13 +71,13 @@ export function LoginPage() {
             )}
           </div>
         )}
-        <button type="submit" disabled={pending}>
+        <button type="submit" className="auth-submit" disabled={pending}>
           Sign in
         </button>
       </form>
       <p>
         New here? <Link to="/register">Create an account</Link>
       </p>
-    </>
+    </div>
   );
 }

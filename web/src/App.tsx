@@ -5,12 +5,15 @@ import { MyTicketsPage } from './bookings/MyTicketsPage';
 import { CheckoutPage } from './checkout/CheckoutPage';
 import { EventPage } from './pages/EventPage';
 import { AdminLocationsPage } from './pages/AdminLocationsPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OrganizerEventFormPage } from './pages/OrganizerEventFormPage';
 import { OrganizerEventsPage } from './pages/OrganizerEventsPage';
+import { PrivacyPage } from './pages/PrivacyPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { RequireAuth } from './auth/RequireAuth';
 import { Layout } from './Layout';
 import { AdminArea } from './admin/RequireAdmin';
@@ -48,6 +51,9 @@ export function App() {
         />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
+        <Route path="privacy" element={<PrivacyPage />} />
         <Route
           path="account"
           element={

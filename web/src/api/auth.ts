@@ -6,6 +6,8 @@ export type User = components['schemas']['User'];
 export type TokenResponse = components['schemas']['TokenResponse'];
 export type RegisterRequest = components['schemas']['RegisterRequest'];
 export type LoginRequest = components['schemas']['LoginRequest'];
+export type PasswordResetRequestRequest = components['schemas']['PasswordResetRequestRequest'];
+export type PasswordResetConfirmRequest = components['schemas']['PasswordResetConfirmRequest'];
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 /** Required by refresh and logout: a page of another origin cannot add a custom header (ADR-0004). */
@@ -54,12 +56,45 @@ export async function fetchMe(accessToken: string): Promise<User> {
   return readJson<User>(response);
 }
 
+/** Always resolves, even for an email with no account (ADR-0016): the backend answers 202 either way. */
+export async function requestPasswordReset(body: PasswordResetRequestRequest): Promise<void> {
+  const response = await fetch('/api/v1/auth/password-reset-request', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+}
+
+export async function confirmPasswordReset(body: PasswordResetConfirmRequest): Promise<void> {
+  const response = await fetch('/api/v1/auth/password-reset-confirm', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+}
+
 export interface AuthApi {
   register: typeof register;
   login: typeof login;
   refresh: typeof refresh;
   logout: typeof logout;
   fetchMe: typeof fetchMe;
+  requestPasswordReset: typeof requestPasswordReset;
+  confirmPasswordReset: typeof confirmPasswordReset;
 }
 
-export const authApi: AuthApi = { register, login, refresh, logout, fetchMe };
+export const authApi: AuthApi = {
+  register,
+  login,
+  refresh,
+  logout,
+  fetchMe,
+  requestPasswordReset,
+  confirmPasswordReset,
+};

@@ -104,9 +104,10 @@ class RoutesConfig {
     }
 
     /**
-     * Registration, login, refresh and logout go to the Identity service (contracts/identity.openapi.yaml).
-     * The Cookie, Origin and X-TicketFlow-Client request headers and the Set-Cookie response header
-     * pass through unchanged: the refresh cookie belongs to Identity. The public keys path is never routed.
+     * Registration, login, refresh, logout and forgot password (ADR-0016) go to the Identity service
+     * (contracts/identity.openapi.yaml). The Cookie, Origin and X-TicketFlow-Client request headers and the
+     * Set-Cookie response header pass through unchanged: the refresh cookie belongs to Identity. The public
+     * keys path is never routed.
      */
     @Bean
     RouterFunction<ServerResponse> identityAuthRoutes(
@@ -116,6 +117,9 @@ class RoutesConfig {
                 .POST("/api/v1/auth/login", http())
                 .POST("/api/v1/auth/refresh", http())
                 .POST("/api/v1/auth/logout", http())
+                // Forgot password (ADR-0016): both public, the same way register and login are.
+                .POST("/api/v1/auth/password-reset-request", http())
+                .POST("/api/v1/auth/password-reset-confirm", http())
                 .before(uri(identityUri))
                 .build();
     }

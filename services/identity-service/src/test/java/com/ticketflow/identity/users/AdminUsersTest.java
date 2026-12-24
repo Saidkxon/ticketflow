@@ -263,7 +263,7 @@ class AdminUsersTest extends AbstractPostgresIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
-                                + "\",\"displayName\":\"Test User\"}"))
+                                + "\",\"displayName\":\"Test User\",\"privacyAccepted\":true}"))
                 .andExpect(status().isCreated());
         return email;
     }

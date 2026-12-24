@@ -130,6 +130,20 @@ class MailComposerTest {
     }
 
     @Test
+    void aPasswordResetHasTheLinkAndNoBookingReference() {
+        String resetUrl = "http://localhost:18090/reset-password?token=abc123";
+        NotificationEvent event = NotificationEvent.passwordResetRequested(UUID.randomUUID(), UUID.randomUUID(),
+                resetUrl);
+
+        MailText text = composer.compose(event, new Contact("a@example.com", "Aziza"));
+
+        assertThat(text.subject()).isEqualTo("TicketFlow: reset your password");
+        assertThat(text.body()).startsWith("Hello Aziza,").contains(resetUrl).doesNotContain("Booking reference");
+        assertThat(text.html()).contains("Reset your password</a>").contains(MailComposer.escape(resetUrl))
+                .doesNotContain("Booking reference");
+    }
+
+    @Test
     void theHtmlEscapesTheFiveSpecialCharacters() {
         assertThat(MailComposer.escape("<a href=\"x\">Tom & 'Jerry'</a>"))
                 .isEqualTo("&lt;a href=&quot;x&quot;&gt;Tom &amp; &#39;Jerry&#39;&lt;/a&gt;");

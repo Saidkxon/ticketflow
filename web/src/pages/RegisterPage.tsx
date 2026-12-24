@@ -16,6 +16,7 @@ export function RegisterPage() {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -31,7 +32,7 @@ export function RegisterPage() {
     setPending(true);
     setError(null);
     try {
-      await store.register(email.trim(), password, displayName.trim());
+      await store.register(email.trim(), password, displayName.trim(), privacyAccepted);
     } catch (caught) {
       setError(caught);
     } finally {
@@ -40,9 +41,10 @@ export function RegisterPage() {
   }
 
   return (
-    <>
+    <div className="auth-page">
       <h1>Create an account</h1>
-      <form onSubmit={(event) => void submit(event)}>
+      <p className="auth-lead">It takes a minute. Then you can book seats.</p>
+      <form className="auth-form" onSubmit={(event) => void submit(event)}>
         <label>
           Name
           <input
@@ -86,6 +88,19 @@ export function RegisterPage() {
           {PASSWORD_MIN} to {PASSWORD_MAX} characters.
         </p>
         {fieldError('password') && <p className="field-error">Password {fieldError('password')}</p>}
+        <label className="consent-box">
+          <input
+            type="checkbox"
+            name="privacyAccepted"
+            required
+            checked={privacyAccepted}
+            onChange={(event) => setPrivacyAccepted(event.target.checked)}
+          />
+          <span>
+            I agree to the <Link to="/privacy">Privacy Policy</Link>. This is required to create an account.
+          </span>
+        </label>
+        {fieldError('privacyAccepted') && <p className="field-error">{fieldError('privacyAccepted')}</p>}
         {error !== null && (
           <div role="alert">
             <p>{messageForAuthError(error)}</p>
@@ -96,13 +111,13 @@ export function RegisterPage() {
             )}
           </div>
         )}
-        <button type="submit" disabled={pending}>
+        <button type="submit" className="auth-submit" disabled={pending || !privacyAccepted}>
           Create account
         </button>
       </form>
       <p>
         Already have an account? <Link to="/login">Sign in</Link>
       </p>
-    </>
+    </div>
   );
 }

@@ -218,6 +218,14 @@ services:
       BOOKING_SERVICE_CLIENT_SECRET: ${BOOKING_SERVICE_CLIENT_SECRET:?set BOOKING_SERVICE_CLIENT_SECRET in deploy/.env}
       # The same for Notification, which asks Identity for the email address of a customer (ADR-0004, Part D; PR 26).
       NOTIFICATION_SERVICE_CLIENT_SECRET: ${NOTIFICATION_SERVICE_CLIENT_SECRET:?set NOTIFICATION_SERVICE_CLIENT_SECRET in deploy/.env}
+      # Identity's own outbox relay publishes PasswordResetRequested events (ADR-0003 rule 1, ADR-0016).
+      # Identity does not wait for the broker to start: events stay in the outbox until it is reachable.
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ticketflow
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in deploy/.env}
+      # The base URL Identity uses to build the link in the password-reset email (ADR-0016).
+      IDENTITY_PASSWORD_RESET_WEB_BASE_URL: ${IDENTITY_PASSWORD_RESET_WEB_BASE_URL:-http://localhost:${WEB_PORT:-18090}}
     volumes:
       - ./keys:/run/keys:ro
     depends_on:
@@ -267,9 +275,6 @@ services:
     profiles: ["app"]
     build:
       context: ../web
-      args:
-        # The location question cannot be skipped unless this is exactly "true" (ADR-0015). It is baked into the build.
-        VITE_LOCATION_ALLOW_NOT_NOW: ${VITE_LOCATION_ALLOW_NOT_NOW:-false}
     restart: unless-stopped
     depends_on:
       gateway:

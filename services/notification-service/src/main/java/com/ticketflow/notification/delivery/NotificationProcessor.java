@@ -61,7 +61,7 @@ public class NotificationProcessor {
      * @throws RuntimeException           any other failure (Identity, mail server, database): retried
      */
     public boolean process(NotificationEvent event) {
-        if (event.userId() != null) {
+        if (event.bookingId() != null && event.userId() != null) {
             transaction.executeWithoutResult(status -> owners.remember(event.bookingId(), event.userId()));
         }
         Boolean sent = transaction.execute(status -> deliver(event));
@@ -84,7 +84,11 @@ public class NotificationProcessor {
         }
         MailText text = composer.compose(event, contact);
         mailer.send(contact.email(), text);
-        log.info("{} {}: mail sent for booking {}", event.kind().eventType(), event.eventId(), event.bookingId());
+        if (event.bookingId() != null) {
+            log.info("{} {}: mail sent for booking {}", event.kind().eventType(), event.eventId(), event.bookingId());
+        } else {
+            log.info("{} {}: mail sent for user {}", event.kind().eventType(), event.eventId(), userId);
+        }
         return true;
     }
 }

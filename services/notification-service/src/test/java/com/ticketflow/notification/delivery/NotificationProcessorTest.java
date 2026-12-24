@@ -226,6 +226,27 @@ class NotificationProcessorTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aPasswordResetSendsAMailWithTheLinkAndRecordsNoBookingOwnership() {
+        String email = "reset-" + UUID.randomUUID() + "@example.com";
+        UUID user = IdentityStandIn.user(email, "Resetter");
+        String resetUrl = "http://localhost:18090/reset-password?token=abc123";
+        NotificationEvent event = NotificationEvent.passwordResetRequested(UUID.randomUUID(), user, resetUrl);
+
+        assertThat(processor.process(event)).isTrue();
+
+        assertThat(RecordingMailer.sent()).hasSize(1);
+        RecordingMailer.Sent mail = RecordingMailer.sent().get(0);
+        assertThat(mail.to()).isEqualTo(email);
+        assertThat(mail.text().subject()).isEqualTo("TicketFlow: reset your password");
+        assertThat(mail.text().body()).contains("Hello Resetter,").contains(resetUrl)
+                .doesNotContain("Booking reference");
+        assertThat(deliveryRows(event.eventId())).isEqualTo(1);
+        // No booking in this event, so nothing is written to booking_owners for this user.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_owners WHERE user_id = ?", Integer.class, user))
+                .isZero();
+    }
+
+    @Test
     void theOwnerIsRememberedEvenWhenTheMailCouldNotBeSent() {
         UUID user = IdentityStandIn.user("owner-" + UUID.randomUUID() + "@example.com", "Owner");
         UUID booking = UUID.randomUUID();
